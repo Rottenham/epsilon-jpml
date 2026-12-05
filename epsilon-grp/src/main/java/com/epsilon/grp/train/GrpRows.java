@@ -2,17 +2,22 @@ package com.epsilon.grp.train;
 
 import com.epsilon.grp.GrpKey;
 import com.epsilon.grp.GrpState;
+import com.epsilon.grp.Seats;
 import com.epsilon.mahjong.rules.Variant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * GRP の学習に使う行を、値の種類ごとに 1 本の配列で持つ。1 行は半荘が続く局末 1 つで、卓のキー（GrpKey）、実際の順列（相対席）、
- * コホートの番号（範囲の最初から何番目か）を持つ。1 行は 10 バイトで、行ごとにオブジェクトは作らない。行の重みはコホートから引く
+ * GRP の学習に使う行を、値の種類ごとに 1 本の配列で持つ。1 行は半荘が続く局末 1 つで、卓のキー（GrpKey）、実際の結果（相対席）、
+ * コホートの番号（範囲の最初から何番目か）、次局の親を 0 とする相対席ごとの (最終の点 − 局末の点) / 100 を持つ。行ごとにオブジェクトは
+ * 作らない。行の重みはコホートから引く
  * （RecencyWindow）。学習用の行と、早期終了に使う検証用の行は、別々の GrpRows に持つ。行の目標は実際の順列の one-hot。
  */
 public final class GrpRows implements TrainingLoop.Rows {
+
+  /** 点の差を持つ単位（点。点は 100 点単位）。 */
+  static final int SCORE_STEP = 100;
 
   /** 検証用の行を取るコホートの数。範囲の新しい方から数える。 */
   public static final int STOP_COHORTS = 2;
@@ -22,6 +27,10 @@ public final class GrpRows implements TrainingLoop.Rows {
   final long[] keys;
   final byte[] permutations;
   final byte[] cohorts;
+
+  /** 行 i の相対席 r の (最終の点 − 局末の点) / 100 は {@code scoreChanges[i × S ＋ r]}。 */
+  final short[] scoreChanges;
+
   private final int size;
   private final long excluded;
 
@@ -31,6 +40,7 @@ public final class GrpRows implements TrainingLoop.Rows {
     keys = Arrays.copyOf(column.keys, column.size);
     permutations = Arrays.copyOf(column.permutations, column.size);
     cohorts = Arrays.copyOf(column.cohorts, column.size);
+    scoreChanges = Arrays.copyOf(column.scoreChanges, column.size * variant.seats());
     size = column.size;
     excluded = column.excluded;
   }
@@ -60,6 +70,13 @@ public final class GrpRows implements TrainingLoop.Rows {
   /** 実際の順列の番号。順列は相対席で表し、番号の付け方は RankPermutations に従う。 */
   public int permutation(int row) {
     return permutations[Objects.checkIndex(row, size)];
+  }
+
+  /** 次局の親を 0 とする相対席の (最終の点 − 局末の点)。 */
+  public int scoreChange(int row, int seat) {
+    int seats = variant.seats();
+    Objects.checkIndex(seat, seats);
+    return SCORE_STEP * scoreChanges[Objects.checkIndex(row, size) * seats + seat];
   }
 
   public int cohort(int row) {
@@ -112,8 +129,8 @@ public final class GrpRows implements TrainingLoop.Rows {
       byte offset = split.weights().offset(cohort);
       for (int index = 0; index < targets.length; index++) {
         switch (targets[index]) {
-          case TRAIN -> train.add(games.get(index), offset);
-          case STOP -> stop.add(games.get(index), offset);
+          case TRAIN -> train.add(variant, games.get(index), offset);
+          case STOP -> stop.add(variant, games.get(index), offset);
           case NONE -> {
             // 行にしない。
           }
@@ -135,10 +152,12 @@ public final class GrpRows implements TrainingLoop.Rows {
     private long[] keys = new long[1 << 12];
     private byte[] permutations = new byte[keys.length];
     private byte[] cohorts = new byte[keys.length];
+    private short[] scoreChanges = new short[0];
     private int size;
     private long excluded;
 
-    void add(GameRecord game, byte cohort) {
+    void add(Variant variant, GameRecord game, byte cohort) {
+      int seats = variant.seats();
       List<GrpState> handEnds = game.handEnds();
       for (int handEnd = 0; handEnd < handEnds.size(); handEnd++) {
         long key = handEnds.get(handEnd).key();
@@ -151,6 +170,15 @@ public final class GrpRows implements TrainingLoop.Rows {
           keys = Arrays.copyOf(keys, capacity);
           permutations = Arrays.copyOf(permutations, capacity);
           cohorts = Arrays.copyOf(cohorts, capacity);
+        }
+        if (scoreChanges.length < keys.length * seats) {
+          scoreChanges = Arrays.copyOf(scoreChanges, keys.length * seats);
+        }
+        GrpState state = handEnds.get(handEnd);
+        for (int seat = 0; seat < seats; seat++) {
+          int absolute = Seats.absolute(state.dealer(), seat, seats);
+          scoreChanges[size * seats + seat] =
+              (short) ((game.finalScore(absolute) - state.score(absolute)) / SCORE_STEP);
         }
         keys[size] = key;
         permutations[size] = (byte) game.realizedOutcome(handEnd);

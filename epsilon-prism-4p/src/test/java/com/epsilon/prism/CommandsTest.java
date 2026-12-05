@@ -84,6 +84,7 @@ public class CommandsTest {
           "grp-switch",
           "grp-trust",
           "grp-sigma",
+          "grp-fit",
           "play-tenhou",
           "play-riichi");
 

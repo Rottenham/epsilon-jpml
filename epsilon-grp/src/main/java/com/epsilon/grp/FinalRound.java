@@ -29,7 +29,7 @@ public final class FinalRound {
 
   /** 数え上げられるルール。局の結果のネットワークの形も、このルールでだけ作れる。精算と局の進行は epsilon-mahjong のルールに従う。 */
   public static final Set<Variant> VARIANTS =
-      Collections.unmodifiableSet(EnumSet.of(Variant.TENHOU_4P, Variant.TENHOU_3P));
+      Collections.unmodifiableSet(EnumSet.of(Variant.TENHOU_4P, Variant.TENHOU_3P, Variant.JPML_4P));
 
   private final OutcomeNetwork outcomes;
   private final GrpNetwork leaf;
@@ -37,7 +37,7 @@ public final class FinalRound {
   private final Variant variant;
   private final int seats;
   private final HandOutcomes hands;
-  private final RankPermutations permutations;
+  private final GrpOutcomes results;
   private final int count;
 
   private FinalRound(OutcomeNetwork outcomes, GrpNetwork leaf, double cutoff) {
@@ -47,8 +47,8 @@ public final class FinalRound {
     variant = leaf.variant();
     seats = variant.seats();
     hands = HandOutcomes.of(variant);
-    permutations = RankPermutations.of(variant);
-    count = permutations.count();
+    results = GrpOutcomes.of(variant);
+    count = results.count();
   }
 
   /**
@@ -100,9 +100,9 @@ public final class FinalRound {
   }
 
   /**
-   * 卓の p(π|s) を書く。
+   * 卓の結果（{@link GrpOutcomes}）ごとの確率を書く。
    *
-   * @param out 出力先（長さ S!）
+   * @param out 出力先（長さは結果の数）
    * @return 葉のネットワークで埋めた確率。数え上げない卓は 0
    */
   public double permutations(GrpState state, FinalRoundWorkspace workspace, double[] out) {
@@ -110,10 +110,13 @@ public final class FinalRound {
   }
 
   /**
-   * 半荘が続く卓の p(π|s) を書く。席は次局の親を 0 とする相対席で、順列の番号は RankPermutations に従う。数え上げない卓には
-   * 葉のネットワークの値を書く。卓のルールが違うときと、出力先の長さが違うときは IllegalArgumentException を投げる。
+   * 半荘が続く卓の結果ごとの確率を書く。席は次局の親を 0 とする相対席で、結果の番号は GrpOutcomes に従う。数え上げない卓には
+   * 葉のネットワークの値を書く。絶対席ごとの最終の点の期待値も作業領域に置く（{@link FinalRoundWorkspace#expectedScores}）。
+   * 半荘が終わる組は終局の点、続く組と葉のネットワークで埋めた分は、その卓の点を最終の点の期待値とする。数え上げない卓では、葉の
+   * ネットワークの期待値（点の頭が無ければ局末の点）。卓のルールが違うときと、
+   * 出力先の長さが違うときは IllegalArgumentException を投げる。
    *
-   * @param out 出力先（長さ S!）
+   * @param out 出力先（長さは結果の数）
    * @return 葉のネットワークで埋めた確率（足さなかった組の確率の和）。数え上げない卓は 0
    */
   public double permutations(TableState start, FinalRoundWorkspace workspace, double[] out) {
@@ -126,13 +129,17 @@ public final class FinalRound {
       throw new IllegalArgumentException("Output needs " + count + " values, got " + out.length);
     }
     workspace.terminalMass = 0;
+    double[] expected = workspace.expectedScores;
     if (!covers(start)) {
       leaf.permutations(start, workspace.leaf, out);
+      leaf.expectedScores(workspace.leaf, expected);
       return 0;
     }
     outcomes.forward(start, workspace.outcomes);
     Arrays.fill(out, 0);
+    Arrays.fill(expected, 0);
     double dropped = enumerate(start, workspace, out);
+    addScores(start, dropped, expected);
     if (dropped > 0) {
       leaf.permutations(start, workspace.leaf, workspace.leafOut);
       for (int k = 0; k < count; k++) {
@@ -154,7 +161,8 @@ public final class FinalRound {
   }
 
   /**
-   * 半荘が続く卓の、絶対席ごとの Φ_i = Σ_π p(π|s)·u_{π(i)} を書く。足し方は {@code RankPermutations.phi} と同じ。
+   * 半荘が続く卓の、絶対席ごとの Φ を書く（{@link GrpOutcomes#phi(double[], int, double[], RankUtility, double[])}。素点は
+   * 数え上げた最終の点の期待値）。
    *
    * @param out 出力先（長さ S）
    * @return 葉のネットワークで埋めた確率。数え上げない卓は 0
@@ -166,7 +174,7 @@ public final class FinalRound {
           variant + " needs " + seats + " values, got " + out.length);
     }
     double filled = permutations(start, workspace, workspace.mixture);
-    permutations.phi(workspace.mixture, start.dealer(), utility, out);
+    results.phi(workspace.mixture, start.dealer(), workspace.expectedScores, utility, out);
     return filled;
   }
 
@@ -294,17 +302,18 @@ public final class FinalRound {
   }
 
   /**
-   * 局を進めた卓の葉の値に確率 q を掛けて足す。順列は元の卓の相対席に直して足す。半荘が終わった卓では、終局の点で決まる順列に
-   * q を足す。
+   * 局を進めた卓の葉の値に確率 q を掛けて足す。結果は元の卓の相対席に直して足す。半荘が終わった卓では、終局の点で決まる結果に
+   * q を足す。どちらも、局を進めた卓の点に q を掛けて最終の点の期待値に足す。
    */
   private void add(TableState start, FinalRoundWorkspace workspace, double[] out, double q) {
     TableState after = workspace.after;
+    addScores(after, q, workspace.expectedScores);
     if (after.gameOver()) {
       int[] scores = workspace.scores;
       for (int seat = 0; seat < seats; seat++) {
         scores[seat] = after.score(seat);
       }
-      out[permutations.realized(scores, start.dealer())] += q;
+      out[results.realized(scores, start.dealer())] += q;
       workspace.terminalMass += q;
       workspace.terminalLeaves++;
       return;
@@ -314,12 +323,19 @@ public final class FinalRound {
     int from = Math.max(at, 0);
     int shift = Math.floorMod(after.dealer() - start.dealer(), seats);
     for (int k = 0; k < count; k++) {
-      out[permutations.rotate(k, shift)] += q * values[from + k];
+      out[results.rotate(k, shift)] += q * values[from + k];
+    }
+  }
+
+  /** 卓の点に重み w を掛けて、絶対席ごとの最終の点の期待値に足す。 */
+  private void addScores(TableState table, double w, double[] expected) {
+    for (int seat = 0; seat < seats; seat++) {
+      expected[seat] += w * table.score(seat);
     }
   }
 
   /**
-   * 半荘が続く卓について、葉のネットワークの p(π|s′) を用意する。
+   * 半荘が続く卓について、葉のネットワークの結果ごとの確率を用意する。
    *
    * @return キャッシュの値の配列（{@code cacheValues}）の中で、値が始まる位置。キーに収まらない卓では −1 で、値は {@code leafOut} にある
    */

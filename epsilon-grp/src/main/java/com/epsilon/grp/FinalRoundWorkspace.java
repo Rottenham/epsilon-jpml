@@ -54,6 +54,14 @@ public final class FinalRoundWorkspace {
   long cacheHits;
   double terminalMass;
 
+  /** 最後に数え上げた卓の、絶対席ごとの最終の点の期待値（{@link FinalRound#permutations} が書く）。 */
+  final double[] expectedScores;
+
+  /** 最後に数え上げた卓の、絶対席ごとの最終の点の期待値を書く。 */
+  public void expectedScores(double[] out) {
+    System.arraycopy(expectedScores, 0, out, 0, expectedScores.length);
+  }
+
   private FinalRoundWorkspace(
       FinalRound finalRound, OutcomeWorkspace outcomes, GrpWorkspace leaf, int leafSlots) {
     if (leafSlots < 1 || Integer.bitCount(leafSlots) != 1) {
@@ -64,7 +72,7 @@ public final class FinalRoundWorkspace {
     this.leaf = leaf;
     Variant variant = finalRound.variant();
     int seats = variant.seats();
-    int count = RankPermutations.of(variant).count();
+    int count = GrpOutcomes.of(variant).count();
     start = new TableState(variant);
     after = new TableState(variant);
     outcome = new RoundOutcome(variant);
@@ -79,6 +87,7 @@ public final class FinalRoundWorkspace {
     declared = new double[seats];
     quiet = new double[seats];
     riichiBits = new int[seats];
+    expectedScores = new double[seats];
   }
 
   /** 葉のキャッシュは既定のスロットの数（{@link #LEAF_SLOTS}）で作る。 */

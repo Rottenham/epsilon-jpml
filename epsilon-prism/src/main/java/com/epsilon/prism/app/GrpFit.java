@@ -13,6 +13,7 @@ import com.epsilon.agent.settings.RecordFile;
 import com.epsilon.agent.settings.SettingsException;
 import com.epsilon.grp.GrpCheckpoint;
 import com.epsilon.grp.GrpOutcomes;
+import com.epsilon.grp.GrpShape;
 import com.epsilon.grp.GrpState;
 import com.epsilon.grp.Phi;
 import com.epsilon.grp.train.GameRecord;
@@ -49,6 +50,7 @@ import java.util.Locale;
  * @param out 書く checkpoint のディレクトリ（まだ無いこと）
  * @param threads torch の演算スレッドの数
  * @param seed 並べ替えと重みの初期値に使う乱数の種
+ * @param scores true なら点の頭（{@link GrpShape#scores}）を持つ GRP を学ぶ
  */
 @Named(
     value = "grp-fit",
@@ -62,7 +64,8 @@ public record GrpFit(
     @Key(doc = "GRP checkpoint directory to write (must not exist yet)", presence = Presence.REQUIRED)
         Path out,
     @Key(doc = "Torch op threads", value = "1") @Range(min = 1) int threads,
-    @Key(doc = "Random seed for shuffling and for the initial weights", value = "1") long seed)
+    @Key(doc = "Random seed for shuffling and for the initial weights", value = "1") long seed,
+    @Key(doc = "Also learn a head for the expected final scores", value = "false") boolean scores)
     implements PrismCommand {
 
   private static final String[] NAMES = {"SCORE_RANK", "SCORE_SMOOTH", "GRP"};
@@ -93,9 +96,10 @@ public record GrpFit(
         GrpRows.builder(variant, RecencyWindow.uniform(LogGames.COHORT, 1), GateCohort.NEXT)
             .add(LogGames.COHORT, training.games())
             .build();
+    GrpShape base = GrpRefitter.shape(variant);
     GrpTrained trained =
         GrpTrainer.train(
-            GrpRefitter.shape(variant),
+            new GrpShape(variant, base.fields(), base.hidden(), base.phaseHeads(), scores),
             null,
             rows.train(),
             rows.stop(),

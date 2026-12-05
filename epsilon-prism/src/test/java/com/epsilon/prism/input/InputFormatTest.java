@@ -35,6 +35,7 @@ public class InputFormatTest {
     var selection = EnumSet.noneOf(InputFeature.class);
     for (var feature : InputFeature.values()) if (format.has(feature)) selection.add(feature);
     Assert.assertSame(InputFormat.of(format.variant(), selection), format);
+    var features = EnumSet.copyOf(selection);
     selection.clear();
     Assert.assertSame(
         InputFormat.of(format.variant(), selection), InputFormat.of(format.variant()));
@@ -43,8 +44,17 @@ public class InputFormatTest {
     Assert.assertEquals(
         format.width(InputBlob.Tensor.TRANSITION_CODE),
         format.fixedTokens() + segments * format.tiles());
+    InputFormat[] own =
+        Arrays.stream(formats())
+            .filter(f -> f.variant() != Variant.JPML_4P)
+            .toArray(InputFormat[]::new);
     Assert.assertEquals(
-        Arrays.stream(formats()).map(InputFormat::fingerprint).distinct().count(),
-        (long) formats().length);
+        Arrays.stream(own).map(InputFormat::fingerprint).distinct().count(), (long) own.length);
+    if (format.variant() == Variant.JPML_4P) {
+      Assert.assertEquals(
+          format.fingerprint(),
+          InputFormat.of(Variant.TENHOU_4P, features).fingerprint(),
+          "JPML shares the four-player fingerprint so the Tenhou weights load");
+    }
   }
 }

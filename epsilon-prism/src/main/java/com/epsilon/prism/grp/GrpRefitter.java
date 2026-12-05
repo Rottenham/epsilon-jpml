@@ -4,6 +4,7 @@ import com.epsilon.agent.learn.GrpTraining;
 import com.epsilon.grp.FinalRound;
 import com.epsilon.grp.GrpCheckpoint;
 import com.epsilon.grp.GrpField;
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpModel;
 import com.epsilon.grp.GrpNetwork;
 import com.epsilon.grp.GrpShape;
@@ -58,6 +59,7 @@ public final class GrpRefitter {
 
   /**
    * 学び直すネットワークの形を返す。入力のフィールドは局・本場・供託・点数・順位・点差で、隠れ層の幅は 128。出力層は段階ごとに分けない。
+   * 結果が浮いた人の数も表すルール（JPML）では、素点に使う最終の点の期待値を出す点の頭も持つ。
    *
    * @param variant ルール
    * @return 形
@@ -73,7 +75,8 @@ public final class GrpRefitter {
             GrpField.RANK,
             GrpField.GAP),
         128,
-        false);
+        false,
+        GrpOutcomes.of(variant).floating());
   }
 
   /**

@@ -6,6 +6,7 @@ import static com.epsilon.prism.input.InputSchema.THREE_PLAYER;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.engine.Engine;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.rules.Vocabulary;
 import com.epsilon.mahjong.score.ScoringYaku;
@@ -56,9 +57,11 @@ public class SchemaTest {
   public void preservesBaseBytes(Variant variant) throws Exception {
     InputSamples.assertBaseBytes(
         InputFormat.of(variant),
-        variant == Variant.TENHOU_3P
-            ? "c20bfc89177f020211a630d2af10254ffd63a119fda161395077457a8b3ecd8c"
-            : "b07d232f9e7fc5734b8dd22f1f97f689c03026d456fa831d7c3aa36a293f3002");
+        switch (variant) {
+          case TENHOU_3P -> "c20bfc89177f020211a630d2af10254ffd63a119fda161395077457a8b3ecd8c";
+          case TENHOU_4P -> "b07d232f9e7fc5734b8dd22f1f97f689c03026d456fa831d7c3aa36a293f3002";
+          case JPML_4P -> "02600de7e60fb6abe23e5f55a49a67b4723a3d93df574bb2cc6d820d801bf217";
+        });
   }
 
   @Test(dataProvider = "formats", dataProviderClass = InputFormatTest.class)
@@ -242,7 +245,9 @@ public class SchemaTest {
                 previous[seat] = history;
               }
             });
-    Assert.assertTrue(callsAndIndicators[0] > 0 && callsAndIndicators[1] > 0);
+    Assert.assertTrue(
+        callsAndIndicators[0] > 0
+            && (callsAndIndicators[1] > 0 || !variant.has(RuleFlag.KAN_DORA)));
   }
 
   @Test

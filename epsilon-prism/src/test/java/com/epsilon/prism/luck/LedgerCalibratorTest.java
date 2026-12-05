@@ -128,7 +128,8 @@ public class LedgerCalibratorTest {
           weight);
       Assert.assertEquals(index[0], 27 + 4 * 3 + 1, variant.name());
       Assert.assertEquals(weight, new double[] {1, 0, 0, 0}, 0.0, variant.name());
-      grid.corners(new LedgerCell.Standing(0, 1_000_000_000, variant.finalRound()), index, weight);
+      grid.corners(
+          new LedgerCell.Standing(0, 1_000_000_000, variant.lastRound() + 1), index, weight);
       Assert.assertEquals(index[0], 7 * 3 + 1, variant.name());
       Assert.assertTrue(weight[2] + weight[3] > 0.999, Arrays.toString(weight));
 

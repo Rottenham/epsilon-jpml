@@ -26,7 +26,7 @@ public class PrismVariantTest {
     PrismVariant four = PrismVariant.of(Variant.TENHOU_4P);
     Assert.assertTrue(four instanceof FourPlayer, four.getClass().getName());
     Assert.assertEquals(four.variant(), Variant.TENHOU_4P);
-    Assert.assertEquals(List.copyOf(PrismVariant.all()).size(), 1);
+    Assert.assertEquals(List.copyOf(PrismVariant.all()).size(), 2, "TENHOU_4P and JPML_4P");
     Assert.assertSame(four.input(), FOUR_PLAYER);
     Assert.assertSame(InputFormat.of(Variant.TENHOU_4P), FOUR_PLAYER);
     Assert.assertEquals(four.commands(), List.of());

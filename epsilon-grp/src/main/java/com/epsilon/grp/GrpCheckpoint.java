@@ -48,11 +48,14 @@ public final class GrpCheckpoint {
   private static final String FIELDS = "fields";
   private static final String HIDDEN = "hidden";
   private static final String PHASE_HEADS = "phaseHeads";
+  private static final String SCORE_HEAD = "scoreHead";
   private static final String LAYERS = "layers";
   private static final String LINKS = "links";
 
   private static final Set<String> NETWORK_KEYS =
       Set.of(MODEL, VARIANT, FIELDS, HIDDEN, PHASE_HEADS);
+  private static final Set<String> SCORED_NETWORK_KEYS =
+      Set.of(MODEL, VARIANT, FIELDS, HIDDEN, PHASE_HEADS, SCORE_HEAD);
   private static final Set<String> GRU_KEYS = Set.of(MODEL, VARIANT, HIDDEN, LAYERS);
   private static final Set<String> OUTCOME_KEYS = Set.of(MODEL, VARIANT, FIELDS, HIDDEN);
   private static final Set<String> LINKED_OUTCOME_KEYS =
@@ -140,7 +143,7 @@ public final class GrpCheckpoint {
   }
 
   private static GrpNetwork network(JsonObject root, Path directory) throws IOException {
-    requireKeys(root, NETWORK_KEYS, directory);
+    requireKeys(root, root.has(SCORE_HEAD) ? SCORED_NETWORK_KEYS : NETWORK_KEYS, directory);
     GrpShape shape = shape(root, directory);
     float[] weights = weights(directory, GrpTensor.starts(shape)[GrpTensor.values().length]);
     try {
@@ -220,6 +223,9 @@ public final class GrpCheckpoint {
     root.add(FIELDS, widths(shape.variant(), shape.fields()));
     root.addProperty(HIDDEN, shape.hidden());
     root.addProperty(PHASE_HEADS, shape.phaseHeads());
+    if (shape.scores()) {
+      root.addProperty(SCORE_HEAD, true);
+    }
     return text(root);
   }
 
@@ -293,7 +299,8 @@ public final class GrpCheckpoint {
           variant,
           fields(root, variant, directory),
           root.get(HIDDEN).getAsInt(),
-          root.get(PHASE_HEADS).getAsBoolean());
+          root.get(PHASE_HEADS).getAsBoolean(),
+          root.has(SCORE_HEAD) && root.get(SCORE_HEAD).getAsBoolean());
     } catch (RuntimeException malformed) {
       throw new IOException(
           "Malformed " + JSON_FILE + " in " + directory + ": " + malformed.getMessage(), malformed);

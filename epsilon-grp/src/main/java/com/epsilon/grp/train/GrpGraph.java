@@ -2,6 +2,7 @@ package com.epsilon.grp.train;
 
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
+import ai.djl.ndarray.index.NDIndex;
 import ai.djl.ndarray.types.Shape;
 import ai.djl.nn.Activation;
 import com.epsilon.grp.GrpShape;
@@ -78,17 +79,29 @@ final class GrpGraph implements TrainingLoop.Graph<RowBatch>, AutoCloseable {
     parameters.close();
   }
 
-  /** 行ごとの w·(−Σ_π t(π)·log softmax(z)_π)。 */
+  /**
+   * 行ごとの w·(−Σ_π t(π)·log softmax(z)_π)。点の頭を持つなら、点の頭の出力と目標の二乗誤差の席の平均を足す（点の単位は
+   * {@link GrpShape#SCORE_UNIT}）。
+   */
   private static NDArray loss(NDManager scope, RowBatch batch, IntFunction<NDArray> weights) {
     NDArray targets =
         AdamParameters.rows(scope, batch.targets, new Shape(batch.size, batch.outputs));
     NDArray rowWeights = AdamParameters.rows(scope, batch.weights, new Shape(batch.size));
-    return logits(scope, batch, weights)
-        .logSoftmax(1)
-        .mul(targets)
-        .sum(ROWS_AXIS)
-        .neg()
-        .mul(rowWeights);
+    NDArray layer = logits(scope, batch, weights);
+    NDArray loss =
+        layer
+            .get(new NDIndex(":, :" + batch.outputs))
+            .logSoftmax(1)
+            .mul(targets)
+            .sum(ROWS_AXIS)
+            .neg();
+    if (batch.scores > 0) {
+      NDArray scoreTargets =
+          AdamParameters.rows(scope, batch.scoreTargets, new Shape(batch.size, batch.scores));
+      NDArray predicted = layer.get(new NDIndex(":, " + batch.outputs + ":"));
+      loss = loss.add(predicted.sub(scoreTargets).square().mean(ROWS_AXIS));
+    }
+    return loss.mul(rowWeights);
   }
 
   /** h1 = ReLU(x·W1 ＋ b1)、h2 = ReLU(h1·W2 ＋ b2)、z = Σ_k m_k ⊙ (h2·W3_k ＋ b3_k)。m は出力ヘッド k を選ぶ one-hot。 */

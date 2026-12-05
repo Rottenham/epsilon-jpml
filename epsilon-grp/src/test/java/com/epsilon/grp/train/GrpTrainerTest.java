@@ -39,6 +39,8 @@ public class GrpTrainerTest {
         assertForwardMatches(shape, GrpWorkspace.of(shape));
       }
     }
+    GrpShape scored = new GrpShape(Variant.JPML_4P, GrpFixtures.plainFields(), 24, true, true);
+    assertForwardMatches(scored, GrpWorkspace.of(scored));
   }
 
   @Test(groups = "native")
@@ -184,6 +186,36 @@ public class GrpTrainerTest {
     Assert.assertTrue(warmed.stopNll() <= trained.stopNll() + 1e-4, warmed + " after " + trained);
   }
 
+  /** 点の頭を持つ JPML の GRP は学習でき、確かめの行での点の二乗誤差が、点が動かないとみなすより大きくならない。 */
+  @Test(groups = "native")
+  public void scoreHeadsTrainWithoutWorseningTheScoreError() {
+    Variant variant = Variant.JPML_4P;
+    GrpRows.Split rows = rows(variant, new RecencyWindow(10, 1, 64), 400);
+    GrpShape shape = new GrpShape(variant, GrpFixtures.plainFields(), 16, false, true);
+    GrpTrainingRule rule = new GrpTrainingRule(GrpInit.SCRATCH, 3e-3, 0, 4, 512, 10, 2, 4, 19);
+    GrpTrained trained =
+        GrpTrainer.train(shape, null, rows.train(), rows.stop(), rule, () -> false);
+    Assert.assertEquals(trained.network().shape(), shape);
+    GrpRows stop = rows.stop();
+    GrpWorkspace workspace = GrpWorkspace.of(shape);
+    double[] probabilities = new double[shape.classes()];
+    double[] scores = new double[4];
+    double learned = 0;
+    double unchanged = 0;
+    for (int row = 0; row < stop.size(); row++) {
+      GrpState state = GrpState.ofKey(variant, stop.key(row));
+      trained.network().permutations(state, workspace, probabilities);
+      trained.network().expectedScores(workspace, scores);
+      for (int relative = 0; relative < 4; relative++) {
+        int seat = (state.dealer() + relative) % 4;
+        double change = stop.scoreChange(row, relative);
+        learned += Math.pow(scores[seat] - state.score(seat) - change, 2);
+        unchanged += change * change;
+      }
+    }
+    Assert.assertTrue(learned <= unchanged * 1.01, "learned " + learned + " vs " + unchanged);
+  }
+
   @Test(groups = "native")
   public void phaseHeadsTrain() {
     Variant variant = Variant.TENHOU_4P;
@@ -258,15 +290,30 @@ public class GrpTrainerTest {
     for (GrpState state : states) {
       batch.add(state, 0, 1f);
     }
-    double[] expected = new double[shape.outputs()];
+    int classes = shape.classes();
+    int seats = shape.variant().seats();
+    double[] expected = new double[classes];
+    double[] scores = new double[seats];
     try (GrpGraph graph = GrpGraph.of(shape, network.weights())) {
       float[] logits = graph.logits(batch);
       for (int row = 0; row < states.size(); row++) {
-        network.permutations(states.get(row), workspace, expected);
-        double[] actual = softmax(logits, row * shape.outputs(), shape.outputs());
+        GrpState state = states.get(row);
+        network.permutations(state, workspace, expected);
+        double[] actual = softmax(logits, row * shape.outputs(), classes);
         for (int k = 0; k < expected.length; k++) {
           Assert.assertEquals(
               actual[k], expected[k], TOLERANCE, shape + " row " + row + " permutation " + k);
+        }
+        network.expectedScores(workspace, scores);
+        for (int seat = 0; seat < seats; seat++) {
+          int relative = Math.floorMod(seat - state.dealer(), seats);
+          double change =
+              shape.scores() ? logits[row * shape.outputs() + classes + relative] : 0;
+          Assert.assertEquals(
+              scores[seat],
+              state.score(seat) + GrpShape.SCORE_UNIT * change,
+              1e-3,
+              shape + " row " + row + " seat " + seat);
         }
       }
     }

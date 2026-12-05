@@ -196,7 +196,8 @@ public final class Phi {
     this.finalRound = finalRound;
     this.lateSlots = lateSlots;
     this.cacheSizes = Objects.requireNonNull(cacheSizes, "cacheSizes");
-    boolean outcomesHoldScores = kind == Kind.NETWORK && GrpOutcomes.of(variant).floating();
+    boolean outcomesHoldScores =
+        (kind == Kind.NETWORK || kind == Kind.LATE) && GrpOutcomes.of(variant).floating();
     if (!utility.rankOnly() && !kind.scoreOnly() && !outcomesHoldScores) {
       throw new IllegalArgumentException(utility + " needs final scores, which " + kind + " does not model");
     }
@@ -408,14 +409,16 @@ public final class Phi {
       }
       case SCORE_RANK, SCORE_SMOOTH -> scoreValues(state, marginalsOut, phiOut);
       case LATE -> {
-        RankPermutations table = RankPermutations.of(variant);
+        GrpOutcomes outcomes = GrpOutcomes.of(variant);
         if (FinalRound.covers(state)) {
           finalRound.permutations(state, local.late, local.probabilities);
+          outcomes.phi(
+              local.probabilities, state.dealer(), local.late.expectedScores, utility, phiOut);
         } else {
           ((GrpNetwork) model).permutations(state, local.network, local.probabilities);
+          outcomes.phi(local.probabilities, state, utility, phiOut);
         }
-        table.phi(local.probabilities, state.dealer(), utility, phiOut);
-        table.marginals(local.probabilities, state.dealer(), marginalsOut);
+        outcomes.marginals(local.probabilities, state.dealer(), marginalsOut);
       }
     }
   }
@@ -666,7 +669,6 @@ public final class Phi {
 
   private Local local() {
     int seats = variant.seats();
-    int permutations = RankPermutations.of(variant).count();
     int outcomes = GrpOutcomes.of(variant).count();
     PhiCache cache = new PhiCache(cacheSizes.thread(), seats);
     Counts counts = new Counts();
@@ -685,7 +687,7 @@ public final class Phi {
                   cache,
                   networkWorkspace(),
                   null,
-                  new double[permutations],
+                  new double[outcomes],
                   null,
                   FinalRoundWorkspace.of(finalRound),
                   counts);

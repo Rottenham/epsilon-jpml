@@ -7,7 +7,6 @@ import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpState;
 import com.epsilon.grp.GrpWorkspace;
 import com.epsilon.grp.Phi;
-import com.epsilon.grp.RankPermutations;
 import com.epsilon.grp.RoundHistory;
 import java.util.Arrays;
 import java.util.Objects;
@@ -83,13 +82,15 @@ public final class HandEndValues {
     GrpOutcomes table = GrpOutcomes.of(ends.variant);
     double[] probabilities = new double[table.count()];
     double[] seatPhi = new double[seats];
+    double[] expected = new double[seats];
     double[] seatMarginals = new double[seats * seats];
     double[] phi = new double[ends.handEnds() * seats];
     double[] marginals = new double[ends.handEnds() * seats * seats];
     double[] jointLog = new double[ends.handEnds()];
     for (int h = 0; h < ends.handEnds(); h++) {
       jointLog[h] = network(ends, h, network, workspace, probabilities);
-      table.phi(probabilities, ends.states[h], ends.utility, seatPhi);
+      network.expectedScores(workspace, expected);
+      table.phi(probabilities, ends.dealer[h], expected, ends.utility, seatPhi);
       table.marginals(probabilities, ends.dealer[h], seatMarginals);
       System.arraycopy(seatPhi, 0, phi, h * seats, seats);
       System.arraycopy(seatMarginals, 0, marginals, h * seats * seats, seats * seats);
@@ -181,13 +182,9 @@ public final class HandEndValues {
       throw new IllegalArgumentException(
           "A " + round.variant() + " final round for " + ends.variant + " hand ends");
     }
-    if (GrpOutcomes.of(ends.variant).floating()) {
-      throw new IllegalArgumentException(
-          "The final round enumerates rank permutations, not the " + ends.variant + " outcomes");
-    }
     int seats = ends.seats;
     int square = seats * seats;
-    RankPermutations table = RankPermutations.of(ends.variant);
+    GrpOutcomes table = GrpOutcomes.of(ends.variant);
     GrpNetwork leaf = round.leaf();
     double[] phi = new double[ends.handEnds() * seats];
     double[] marginals = new double[ends.handEnds() * square];
@@ -204,7 +201,8 @@ public final class HandEndValues {
                     networks == null ? null : networks.get(),
                     new double[table.count()],
                     new double[seats],
-                    new double[square]));
+                    new double[square],
+                    new double[seats]));
     // 並列に回す前に、呼び出し元のスレッドで作業領域を 1 つ作る。作れない組み合わせは、ここで例外になる。
     locals.get();
     IntStream.range(0, ends.handEnds())
@@ -213,8 +211,10 @@ public final class HandEndValues {
             h -> {
               Local local = locals.get();
               double[] probabilities = local.probabilities();
-              if (local.network() != null && !FinalRound.covers(ends.states[h])) {
+              GrpState state = ends.states[h];
+              if (local.network() != null && !FinalRound.covers(state)) {
                 jointLog[h] = network(ends, h, leaf, local.network(), probabilities);
+                leaf.expectedScores(local.network(), local.expected());
               } else {
                 FinalRoundWorkspace workspace = local.workspace();
                 long settledBefore = workspace.settled();
@@ -225,8 +225,9 @@ public final class HandEndValues {
                 leaves[h] =
                     (int) (workspace.networkLeaves() + workspace.cacheHits() - leavesBefore);
                 jointLog[h] = StrictMath.log(probabilities[ends.permutation[h]]);
+                workspace.expectedScores(local.expected());
               }
-              table.phi(probabilities, ends.dealer[h], ends.utility, local.phi());
+              table.phi(probabilities, ends.dealer[h], local.expected(), ends.utility, local.phi());
               table.marginals(probabilities, ends.dealer[h], local.marginals());
               System.arraycopy(local.phi(), 0, phi, h * seats, seats);
               System.arraycopy(local.marginals(), 0, marginals, h * square, square);
@@ -238,13 +239,15 @@ public final class HandEndValues {
    * 値を求めるスレッドごとの作業領域と、局末 1 つ分の出力先。
    *
    * @param network 葉のネットワークの作業領域。数え上げない局末を葉のネットワークで求めるときだけ持ち、ほかは null
+   * @param expected 局末 1 つ分の、絶対席ごとの最終の点の期待値（素点に使う）
    */
   private record Local(
       FinalRoundWorkspace workspace,
       GrpWorkspace network,
       double[] probabilities,
       double[] phi,
-      double[] marginals) {}
+      double[] marginals,
+      double[] expected) {}
 
   /**
    * 局末を選んだ列（{@code HandEnds.select}）の値を作る。選んだ局末の分だけ、この値からコピーする。

@@ -99,7 +99,11 @@ public final class InputSamples {
       }
       kan |= o.kanDoraIndicators() > 0;
     }
-    Assert.assertTrue(longRiver && riichi && kan && (!variant.has(RuleFlag.NUKI) || nuki));
+    Assert.assertTrue(
+        longRiver
+            && riichi
+            && (kan || !variant.has(RuleFlag.KAN_DORA))
+            && (!variant.has(RuleFlag.NUKI) || nuki));
     List<String> reference = new ArrayList<>();
     reference.add(description);
     reference.add("rows=" + rows.size());

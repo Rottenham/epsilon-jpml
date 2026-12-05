@@ -66,6 +66,18 @@ public final class GrpOutcomes {
   }
 
   /**
+   * 親が d 席先へ移った卓の相対席で数えた結果を、元の卓の相対席で数えた結果に直す（{@link RankPermutations#rotate}）。浮いた人の
+   * 数は変わらない。
+   *
+   * @param outcome 移った後の卓の相対席で数えた結果の番号
+   * @param shift 親が移った席の数 d
+   */
+  public int rotate(int outcome, int shift) {
+    Objects.checkIndex(outcome, count);
+    return permutations.rotate(outcome / floatings, shift) * floatings + outcome % floatings;
+  }
+
+  /**
    * 終局の点で決まる結果の番号を返す。順位は {@link RankPermutations#realized} と同じ。
    *
    * @param finalScores 絶対席ごとの最終の点
@@ -111,6 +123,27 @@ public final class GrpOutcomes {
   }
 
   /**
+   * {@link #phi(double[], GrpState, RankUtility, double[])} の、最終の点の期待値を渡す版。局末の点の代わりに、終盤の数え上げ
+   * （{@link FinalRound}）が求めた最終の点の期待値を素点に使う。
+   *
+   * @param dealer 親の絶対席
+   * @param expectedScores 絶対席ごとの最終の点の期待値
+   */
+  public void phi(
+      double[] probabilities,
+      int dealer,
+      double[] expectedScores,
+      RankUtility utility,
+      double[] out) {
+    outcomePhi(probabilities, dealer, utility, out);
+    if (!utility.rankOnly()) {
+      for (int seat = 0; seat < seats; seat++) {
+        out[seat] += rawPoints(expectedScores[seat]);
+      }
+    }
+  }
+
+  /**
    * 結果の確率から、絶対席ごとの順位の周辺確率を求める。結果の番号の順に、結果の中では相対席の順に足す。
    *
    * @param probabilities 結果ごとの確率。席は親を 0 とする相対席
@@ -150,7 +183,7 @@ public final class GrpOutcomes {
     }
   }
 
-  private static double rawPoints(int score) {
+  private static double rawPoints(double score) {
     return (score - JpmlScore.TARGET) / 1000.0 / JpmlScore.POINTS_PER_UTILITY;
   }
 

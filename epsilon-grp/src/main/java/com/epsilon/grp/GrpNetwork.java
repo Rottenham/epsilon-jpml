@@ -25,7 +25,11 @@ public final class GrpNetwork implements GrpModel {
 
   private final int width;
   private final int hidden;
+
+  /** 終局の結果の数（softmax を取る出力の数）と、点の頭を含む出力層の出力の数。 */
   private final int outputs;
+
+  private final int layerOutputs;
 
   private GrpNetwork(GrpShape shape, float[] weights) {
     this.shape = shape;
@@ -36,6 +40,7 @@ public final class GrpNetwork implements GrpModel {
     width = layout.width();
     hidden = shape.hidden();
     outputs = outcomes.count();
+    layerOutputs = shape.outputs();
   }
 
   /**
@@ -126,7 +131,18 @@ public final class GrpNetwork implements GrpModel {
   public void phi(TableState table, RankUtility utility, GrpWorkspace workspace, double[] out) {
     requireOutput(out, shape.variant().seats());
     forward(table, check(workspace));
-    outcomes.phi(workspace.probabilities, table, utility, out);
+    outcomes.phi(
+        workspace.probabilities, table.dealer(), workspace.expectedScores, utility, out);
+  }
+
+  /**
+   * 最後に {@link #permutations} か {@link #phi} で求めた卓の、絶対席ごとの最終の点の期待値を書く。点の頭が無ければ局末の点。
+   *
+   * @param out 書き先（長さ S）
+   */
+  public void expectedScores(GrpWorkspace workspace, double[] out) {
+    double[] expected = check(workspace).expectedScores;
+    System.arraycopy(expected, 0, out, 0, expected.length);
   }
 
   /** p を求めて作業領域に書く。 */
@@ -152,13 +168,19 @@ public final class GrpNetwork implements GrpModel {
     int head = shape.phaseHeads() ? GrpPhase.of(shape.variant(), table.round()).ordinal() : 0;
     Dense.logits(
         weights,
-        at[GrpTensor.W3.ordinal()] + head * hidden * outputs,
-        at[GrpTensor.B3.ordinal()] + head * outputs,
+        at[GrpTensor.W3.ordinal()] + head * hidden * layerOutputs,
+        at[GrpTensor.B3.ordinal()] + head * layerOutputs,
         workspace.hidden2,
         hidden,
         workspace.logits,
-        outputs);
-    softmax(workspace);
+        layerOutputs);
+    softmax(workspace, outputs);
+    int seats = shape.variant().seats();
+    for (int seat = 0; seat < seats; seat++) {
+      int relative = Seats.relative(table.dealer(), seat, seats);
+      double change = shape.scores() ? workspace.logits[outputs + relative] : 0;
+      workspace.expectedScores[seat] = table.score(seat) + GrpShape.SCORE_UNIT * change;
+    }
   }
 
   private GrpWorkspace check(GrpWorkspace workspace) {
@@ -169,20 +191,20 @@ public final class GrpNetwork implements GrpModel {
     return workspace;
   }
 
-  /** p_k = exp(z_k − max z) / Σ exp(z_l − max z)。 */
-  private static void softmax(GrpWorkspace workspace) {
+  /** 終局の結果の出力（先頭の {@code classes} 個）について p_k = exp(z_k − max z) / Σ exp(z_l − max z)。 */
+  private static void softmax(GrpWorkspace workspace, int classes) {
     double[] z = workspace.logits;
     double[] p = workspace.probabilities;
     double max = z[0];
-    for (int k = 1; k < z.length; k++) {
+    for (int k = 1; k < classes; k++) {
       max = Math.max(max, z[k]);
     }
     double sum = 0;
-    for (int k = 0; k < z.length; k++) {
+    for (int k = 0; k < classes; k++) {
       p[k] = StrictMath.exp(z[k] - max);
       sum += p[k];
     }
-    for (int k = 0; k < z.length; k++) {
+    for (int k = 0; k < classes; k++) {
       p[k] /= sum;
     }
     workspace.logitMax = max;

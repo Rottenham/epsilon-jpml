@@ -11,6 +11,9 @@ public final class GrpWorkspace {
   final double[] logits;
   final double[] probabilities;
 
+  /** 最後に求めた卓の、絶対席ごとの最終の点の期待値（点の頭が無ければ局末の点）。 */
+  final double[] expectedScores;
+
   /** 最後に求めた softmax の max z と Σ exp(z − max z)。 */
   double logitMax;
 
@@ -23,7 +26,8 @@ public final class GrpWorkspace {
     hidden1 = new float[shape.hidden()];
     hidden2 = new float[shape.hidden()];
     logits = new double[shape.outputs()];
-    probabilities = new double[shape.outputs()];
+    probabilities = new double[shape.classes()];
+    expectedScores = new double[shape.variant().seats()];
   }
 
   public static GrpWorkspace of(GrpShape shape) {

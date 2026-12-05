@@ -51,7 +51,7 @@ public class ThreePlayerFinalRoundTest {
     Assert.assertEquals(hands.terms(), 21 + 9 * HandOutcomes.BASES + 2 * 21 * 3);
     Assert.assertEquals(hands.maxTerms(), 6);
     Assert.assertEquals(RankPermutations.of(THREE).count(), 6);
-    Assert.assertEquals(FinalRound.VARIANTS, EnumSet.of(Variant.TENHOU_4P, THREE));
+    Assert.assertEquals(FinalRound.VARIANTS, EnumSet.of(Variant.TENHOU_4P, THREE, Variant.JPML_4P));
     OutcomeShape shape = new OutcomeShape(THREE, GrpFixtures.plainFields(), 8);
     Assert.assertSame(shape.outcomes(), hands);
     int[] scores = {35_000, 35_000, 35_000};
