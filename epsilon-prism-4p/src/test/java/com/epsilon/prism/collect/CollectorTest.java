@@ -170,15 +170,25 @@ public class CollectorTest {
       CohortWriter.Manifest manifest = CohortWriter.readManifest(directory);
       RowCodec codec = new RowCodec(manifest.ledgerFeatures(), TENHOU_4P);
       List<Row> rows = new ArrayList<>();
+      List<RowCodec.Index> indexes = new ArrayList<>();
       for (CohortWriter.Shard shard : manifest.shards()) {
         var frames = ByteBuffer.wrap(Files.readAllBytes(directory.resolve(shard.file())));
-        while (frames.hasRemaining()) rows.add(codec.decode(frames));
+        while (frames.hasRemaining()) {
+          int start = frames.position();
+          Row row = codec.decode(frames);
+          rows.add(row);
+          indexes.add(RowCodec.index(row, frames.position() - start));
+        }
       }
       Assert.assertEquals(rows.size(), manifest.rows());
       Assert.assertEquals(rows.size(), sink.rows());
       try (var store = new CohortStore();
           var readers = Executors.newFixedThreadPool(2)) {
         store.addCohort(directory);
+        Assert.assertEquals(store.size(), rows.size());
+        for (int id = 0; id < store.size(); id++) {
+          Assert.assertEquals(store.index(id), indexes.get(id), "row " + id);
+        }
         int[] selected = store.select(1, 1, Selection.LABELS_AND_ROOTS);
         LedgerFit.Result streamed = ledger.fit();
         Assert.assertEquals(

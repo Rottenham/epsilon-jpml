@@ -34,6 +34,8 @@ import org.testng.annotations.Test;
  * <p>残りの手を確率で測った行（{@link Row#thinned}）では、必ず測る手の教師はアンカーを混ぜた目標とビット単位で同じで、確率で測った手と
  * 測らなかった手にも教師が入る。手を測るかの乱数の全ての出方で平均すると、打った手との差も、損失の s への勾配も、全ての手を測った教師と
  * 一致する。
+ *
+ * <p>蒸留の教師（{@link Teacher#distill}）は、行ごとにそのコホートの補正と重みを使い、測らなかった組にも打った手の差でそろえた教師を入れる。
  */
 public class TeacherTest {
   private static final Logger log = LoggerFactory.getLogger(TeacherTest.class);
@@ -434,6 +436,110 @@ public class TeacherTest {
                       row.played(), AgariOrder.Kind.CERT_TOP, 0, 0, false)));
     }
     Assert.assertTrue(thinned > 100 && unmeasured > thinned, thinned + " rows " + unmeasured);
+  }
+
+  /**
+   * 蒸留の教師（{@link Teacher#distill}）は、行ごとにそのコホートの補正とアンカーの重みを使う。測った手は (1 − w)·Ỹ + w·s（アンカーの
+   * 教師とビット単位で同じ）。測らなかった手は、同値な打牌の組に測った手が無ければ組の代表の手 1 つだけに s − K′·(s_p − Ỹ_p) が入り、
+   * ほかは NaN のまま。全ての組を測った行は、同じ重みのアンカーの教師と同じ。残りの手を確率で測った行は、そのコホートの重みで割り戻した
+   * 教師。証明辺のある行は、和了の手を生のラベルにして埋めてから 1 回だけ射影する。O の無い呼び出しは例外で、行の配列は変わらない。
+   */
+  @Test
+  public void distillTeachesEveryGroupWithEachCohortsCorrectionAndWeight()
+      throws ReflectiveOperationException {
+    Decided fixture = new Decided(59, 300, 0.25);
+    Teacher.Cohort[] cohorts = {
+      new Teacher.Cohort(fixture.correction, 0.97), new Teacher.Cohort(null, 0.98)
+    };
+    Teacher distill =
+        Teacher.distill(fixture.anchor, id -> cohorts[id % 2], AgariOrder.Mode.LEGACY);
+    Teacher certified = distill.withAgariOrder(AgariOrder.Mode.CERTIFIED);
+    Assert.assertEquals(distill.gain(), 1f);
+    var random = new SplittableRandom(61);
+    int filled = 0;
+    for (int id = 0; id < fixture.full.length; id++) {
+      Teacher.Cohort cohort = cohorts[id % 2];
+      double w = cohort.anchorWeight();
+      Observation o = fixture.observation(id);
+      Row full = fixture.full[id];
+      // 打った手のほかの測った手を、半分ほど測らなかったことにする（収集の C ∪ {played} と同じく、測らない組が残る）
+      float[] values = full.values().clone();
+      float[] ledger = full.ledger().clone();
+      for (int a : fixture.candidates[id]) {
+        if (a == full.played() || random.nextBoolean()) continue;
+        values[a] = Float.NaN;
+        Arrays.fill(ledger, a * F, (a + 1) * F, Float.NaN);
+      }
+      Row partial =
+          Decided.row(
+              id,
+              full.decisionClass(),
+              full.played(),
+              values,
+              full.prior(),
+              0,
+              Float.NaN,
+              ledger,
+              fixture.decisions.get(id));
+      float[] before = partial.values().clone();
+      float[] corrected =
+          cohort.correction() == null ? partial.values() : cohort.correction().values(partial);
+      float[] s = fixture.anchor.scores(id);
+      double playedError = (double) s[partial.played()] - corrected[partial.played()];
+      float[] got = distill.values(partial, id, o);
+      for (int a = 0; a < partial.actions(); a++) {
+        int group = o.representative(a);
+        boolean measuredGroup = false;
+        for (int b = 0; b < partial.actions(); b++)
+          if (o.representative(b) == group && !Float.isNaN(corrected[b])) measuredGroup = true;
+        float expected =
+            !Float.isNaN(corrected[a])
+                ? (float) ((1 - w) * corrected[a] + w * s[a])
+                : group == a && !measuredGroup ? (float) (s[a] - (1 - w) * playedError) : Float.NaN;
+        Assert.assertEquals(
+            Float.floatToRawIntBits(got[a]),
+            Float.floatToRawIntBits(expected),
+            "row " + id + " action " + a);
+        if (Float.isNaN(corrected[a]) && !Float.isNaN(expected)) filled++;
+      }
+      assertBitwise(partial.values(), before, "row values " + id);
+
+      int[] representatives = new int[partial.actions()];
+      for (int a = 0; a < partial.actions(); a++) representatives[a] = o.representative(a);
+      var win =
+          new AgariOrder.Certification(partial.played(), AgariOrder.Kind.CERT_TOP, 0, 0, false);
+      float[] raw = corrected.clone();
+      raw[partial.played()] = partial.values()[partial.played()];
+      float[] projected = Teacher.reweighted(raw, s, w, partial.played(), -1, 1, representatives);
+      if (AgariOrder.violates(projected, partial.played(), true)) {
+        AgariOrder.project(projected, partial.played(), true);
+      }
+      assertBitwise(certified.values(partial, id, o, win), projected, "certified row " + id);
+
+      assertBitwise(
+          distill.values(full, id, o),
+          new Teacher(cohort.correction(), fixture.anchor, w, 1f).values(full, id),
+          "full row " + id);
+      Row thinned = fixture.thinned[id];
+      assertBitwise(
+          distill.values(thinned, id, o),
+          Teacher.reweighted(
+              cohort.correction() == null ? thinned.values() : cohort.correction().values(thinned),
+              s,
+              w,
+              thinned.played(),
+              thinned.support(),
+              thinned.propensity(),
+              representatives),
+          "thinned row " + id);
+      int index = id;
+      Assert.assertThrows(IllegalArgumentException.class, () -> distill.values(partial, index));
+    }
+    Assert.assertTrue(filled > fixture.full.length, "filled " + filled);
+    Assert.assertThrows(IllegalArgumentException.class, () -> new Teacher.Cohort(null, 1));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> Teacher.distill(null, id -> cohorts[0], AgariOrder.Mode.LEGACY));
   }
 
   /** 星型 DAG の閉形式射影（{@link AgariOrder#project}）が、全部分集合を調べる総当たりの最小二乗解と一致することを確かめる。 */
