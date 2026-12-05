@@ -231,6 +231,7 @@ public final class HandResult {
     return shifts;
   }
 
+  /** ルールごとの最初の途中流局の種類。途中流局の無いルール（日本プロ麻雀連盟の公式ルール）では null で、途中流局の結果は作らない。 */
   private static AbortiveDraw[] abortives() {
     Variant[] variants = Variant.values();
     AbortiveDraw[] draws = new AbortiveDraw[variants.length];
@@ -240,9 +241,6 @@ public final class HandResult {
           draws[variant.ordinal()] = draw;
           break;
         }
-      }
-      if (draws[variant.ordinal()] == null) {
-        throw new IllegalStateException(variant + " has no abortive draw");
       }
     }
     return draws;

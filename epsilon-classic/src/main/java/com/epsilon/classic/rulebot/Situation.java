@@ -6,6 +6,7 @@ import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.observe.ObservationSchema.EventKind;
 import com.epsilon.classic.input.RoundRules;
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
 import com.epsilon.mahjong.tile.TileSet;
@@ -22,7 +23,7 @@ import java.util.Arrays;
  * 値ごとに 10 で、親なら 1.5 倍にし、100 を上限にする。面子の値は、三元牌・その席の自風・場風の刻子と槓子ごとに 1、赤ごとに 1、面子の
  * 牌ごとにドラの数。巡目は {@link RoundRules#afterDraw} と同じ数え方で、チー・ポンの後の打牌は数えない。
  *
- * <p>危険度は小さいほど安全で、脅威ごとの値に、その脅威の重み ÷ 100 を掛けて足したもの。脅威ごとの値は、次の表の値にドラの分を足す。
+ * <p>赤は赤ドラのあるルールだけで数える。危険度は小さいほど安全で、脅威ごとの値に、その脅威の重み ÷ 100 を掛けて足したもの。脅威ごとの値は、次の表の値にドラの分を足す。
  * ドラの分は、ドラ 1 つにつき 15、数牌ではさらに隣の数のドラ 1 つにつき 5。現物は、立直した他家なら河と立直の後に通った牌、ほかの
  * 他家なら河の牌。筋は、立直した他家の、立直より前の河だけで見る。見えている枚数には自分の純手牌も含める。
  *
@@ -81,6 +82,7 @@ final class Situation {
   private static final int LAST_RUN_START = Tiles.SUIT_SIZE - RUN;
 
   private final Variant variant;
+  private final boolean akaScores;
   private final int seats;
   private final TileSet set;
   private final TileCounts tiles;
@@ -115,6 +117,7 @@ final class Situation {
 
   Situation(Variant variant) {
     this.variant = variant;
+    akaScores = variant.has(RuleFlag.AKA_DORA);
     seats = variant.seats();
     set = variant.tiles();
     tiles = new TileCounts(variant);
@@ -309,7 +312,7 @@ final class Situation {
         value += kind == ownWind ? 1 : 0;
         value += kind == roundWind ? 1 : 0;
       }
-      value += meld.red() ? 1 : 0;
+      value += meld.red() && akaScores ? 1 : 0;
       for (int tile = 0; tile < meld.size(); tile++) {
         value += tiles.dora(meld.tile(tile));
       }

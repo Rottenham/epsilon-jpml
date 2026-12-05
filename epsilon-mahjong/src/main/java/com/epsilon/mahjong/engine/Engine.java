@@ -200,6 +200,26 @@ public final class Engine {
   }
 
   /**
+   * 判断する席から見えない牌（牌山のまだ読んでいない牌と他家の純手牌）を、その席の知っていることに矛盾しないように並べ直す
+   * （{@link Transitions#resampleHidden}）。対局中の探索で、本当の牌を覗かずに局面を作るのに使う。
+   *
+   * @param observer 判断する席（判断の時点で判断する席がこの席だけのとき呼べる）
+   * @param seed 並べ直しの種
+   * @param riichiSwaps 立直した他家の手で試す入れ替えの数
+   * @param ws ルールの作業領域
+   * @return 立直した他家の手で受け入れた入れ替えの数
+   * @throws IllegalStateException 判断の時点でないとき、ほかの席も判断するとき、牌譜の牌山の局のとき
+   */
+  public int resampleHidden(int observer, long seed, int riichiSwaps, RuleWorkspace ws) {
+    requireStage(Stage.DECISIONS);
+    requireWorkspace(ws);
+    if (recorded) {
+      throw new IllegalStateException("A recorded round has no unseen wall to resample");
+    }
+    return round.resampleHidden(observer, seed, riichiSwaps, ws);
+  }
+
+  /**
    * 判断の時点でだけ呼べる。牌山・席別ツモ列・判断・判断 ID・epoch を含む全てのフィールドをコピーした新しいエンジンを返す。コピーを進めても
    * 元は変わらない。
    */

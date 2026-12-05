@@ -13,7 +13,7 @@ public final class Settlement {
   /** 流し満貫の払いは満貫のツモと同じ。 */
   private static final int NAGASHI_BASE = BaseClass.MANGAN.base();
 
-  /** 包が付くのは大三元・大四喜を含む役満の和了だけなので、包のある和了の基本点はこの倍数になる。 */
+  /** 包が付くのは役満（大三元・大四喜、ルールによっては四槓子）の和了だけなので、包のある和了の基本点はこの倍数になる。 */
   private static final int YAKUMAN = BaseClass.YAKUMAN.base();
 
   private Settlement() {}
@@ -122,7 +122,8 @@ public final class Settlement {
 
   /**
    * ロンの払いを足し込む。放銃者が {@link ScoreMath#ron} の額と、ロンの本場 1 本の額（{@link Variant#ronHonba}）× 本場を払う。
-   * ダブロンの 2 人目以降は本場 0 で呼ぶ。包の席があれば、額を放銃者と包の席で折半し、本場は包の席が払う。包は役満だけなので、
+   * ダブロンの 2 人目以降は本場 0 で呼ぶ。包の席があれば、額を放銃者と包の席で折半し、本場は包の席が払う（{@link RuleFlag#PAO_PAYS_RON_HONBA}
+   * の無いルールでは放銃者が払う）。包は役満だけなので、
    * 折半は割り切れる。
    *
    * @param variant ルール
@@ -162,8 +163,9 @@ public final class Settlement {
       delta[loser] -= points + bonus;
     } else {
       int half = points / 2;
-      delta[loser] -= half;
-      delta[pao] -= points - half + bonus;
+      boolean paoPaysHonba = variant.has(RuleFlag.PAO_PAYS_RON_HONBA);
+      delta[loser] -= half + (paoPaysHonba ? 0 : bonus);
+      delta[pao] -= points - half + (paoPaysHonba ? bonus : 0);
     }
   }
 

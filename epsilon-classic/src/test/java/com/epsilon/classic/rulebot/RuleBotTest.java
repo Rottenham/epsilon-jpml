@@ -12,6 +12,7 @@ import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.engine.Boundary;
 import com.epsilon.mahjong.engine.Decisions;
 import com.epsilon.mahjong.engine.EngineDecisionKind;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.sun.management.ThreadMXBean;
@@ -50,10 +51,10 @@ public class RuleBotTest {
 
   @DataProvider
   public static Object[][] variants() {
-    return new Object[][] {{Variant.TENHOU_4P}, {Variant.TENHOU_3P}};
+    return new Object[][] {{Variant.TENHOU_4P}, {Variant.TENHOU_3P}, {Variant.JPML_4P}};
   }
 
-  /** どの半荘も持ち点と供託の合計が変わらず、3 つの半荘を通して和了と立直が 1 回以上ある。 */
+  /** どの半荘も持ち点と供託の合計が変わらず（終局の供託が消えるルールでは、消えた供託の分だけ減り）、3 つの半荘を通して和了と立直が 1 回以上ある。 */
   @Test(dataProvider = "variants")
   public void ruleBotsPlaySeededGamesToTheEnd(Variant variant) {
     int rounds = 0;
@@ -71,7 +72,11 @@ public class RuleBotTest {
         scores[seat] = last.score(seat);
         total += scores[seat];
       }
-      assertEquals(total, variant.seats() * variant.startPoints(), Arrays.toString(scores));
+      int lost = variant.seats() * variant.startPoints() - total;
+      boolean depositsKept = variant.has(RuleFlag.DEPOSITS_TO_TOP);
+      assertTrue(
+          depositsKept ? lost == 0 : lost >= 0 && lost % Variant.DEPOSIT == 0,
+          lost + " points lost: " + Arrays.toString(scores));
       LOG.info(
           "Rule bot game {}: {} decisions, {} rounds, {} wins, {} riichi, final scores {}",
           seed,

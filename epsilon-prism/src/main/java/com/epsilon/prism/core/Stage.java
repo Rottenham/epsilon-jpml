@@ -37,7 +37,7 @@ public enum Stage {
    */
   public static int earlyWall(Variant variant) {
     return switch (variant) {
-      case TENHOU_4P -> 50;
+      case TENHOU_4P, JPML_4P -> 50;
       case TENHOU_3P -> 40;
     };
   }
@@ -50,7 +50,7 @@ public enum Stage {
    */
   public static int midWall(Variant variant) {
     return switch (variant) {
-      case TENHOU_4P -> 25;
+      case TENHOU_4P, JPML_4P -> 25;
       case TENHOU_3P -> 20;
     };
   }

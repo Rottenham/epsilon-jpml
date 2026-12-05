@@ -102,7 +102,7 @@ public final class GrpRefitter {
    *
    * @param training 自分の GRP を運用する設定にある学び方
    */
-  static GrpTrainingRule rule(GrpTraining training, GrpInit init, long seed) {
+  public static GrpTrainingRule rule(GrpTraining training, GrpInit init, long seed) {
     boolean warm = init == GrpInit.WARM;
     return new GrpTrainingRule(
         init,

@@ -348,7 +348,9 @@ public final class Legal {
 
   /** 立直の条件のうち、打つ牌に依らないもの（門前・持ち点・山の残り）を満たすなら true。 */
   private static boolean mayRiichi(PublicState state, Hand hand, int seat) {
-    if (state.score(seat) < Variant.DEPOSIT || state.liveLeft() < state.variant().riichiMinWall()) {
+    boolean lacksDeposit =
+        state.variant().has(RuleFlag.RIICHI_NEEDS_DEPOSIT) && state.score(seat) < Variant.DEPOSIT;
+    if (lacksDeposit || state.liveLeft() < state.variant().riichiMinWall()) {
       return false;
     }
     for (int index = 0; index < hand.meldCount(); index++) {

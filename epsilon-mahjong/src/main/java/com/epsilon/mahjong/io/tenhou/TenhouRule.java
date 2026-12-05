@@ -22,6 +22,7 @@ public enum TenhouRule {
     int hanchan = VERSUS_HUMAN.bit() | EAST_SOUTH.bit();
     return switch (variant) {
       case TENHOU_4P -> hanchan;
+      case JPML_4P -> throw new IllegalArgumentException("Tenhou has no rule for " + variant);
       case TENHOU_3P -> hanchan | THREE_PLAYER.bit();
     };
   }

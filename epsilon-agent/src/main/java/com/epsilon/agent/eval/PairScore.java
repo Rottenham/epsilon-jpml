@@ -7,7 +7,7 @@ import java.util.Arrays;
 
 /**
  * 2 スロットの卓で、牌山 1 つについて候補と相手を比べた値。席の数を S とする。分け方 n（スロット 0 の候補が n 席）の割り当て p の半荘で、
- * 候補の席の平均順位を r̄(p)、候補の席の平均の効用を ū(p)、席あたりの効用の平均（順位ごとの効用の平均）を ū とすると、次のようになる。
+ * 候補の席の平均順位を r̄(p)、候補の席の平均の効用を ū(p)、席あたりの効用の平均（順位ごとの効用の平均。点で決まる効用ではその半荘の席の平均）を ū とすると、次のようになる。
  *
  * <pre>
  * 順位: δ_n = (S − 1)/(S − n) × 平均_p [ r̄(p) − (S + 1)/2 ]   （負が良い）
@@ -40,8 +40,14 @@ public final class PairScore {
 
   private final double[] scale;
 
-  /** 順位ごとの効用。 */
+  /** 終局の効用。順位だけで決まるなら順位ごとの値（utilityOfPlace）を使う。 */
+  private final RankUtility finalUtility;
+
+  /** 順位ごとの効用。点で決まる効用では null。 */
   private final double[] utilityOfPlace;
+
+  /** 点で決まる効用で、分け方ごとに足した「候補の席の効用 − その半荘の席の平均の効用」と、半荘ごとの席の効用（作業領域）。 */
+  private final double[] scoreGap, seatUtility;
 
   /** 分け方ごとの、候補の席の順位（1 始まり）の和、順位ごとの候補の席の数（添字は [分け方 × S ＋ 順位]）、打った割り当ての数。 */
   private final long[] rankSum;
@@ -85,10 +91,13 @@ public final class PairScore {
       candidateSeats[split] = placements.splits().get(split).seatsOf(0);
       scale[split] = (seats - 1) / (double) (seats - candidateSeats[split]);
     }
-    utilityOfPlace = new double[seats];
-    for (int place = 0; place < seats; place++) {
+    finalUtility = utility;
+    utilityOfPlace = utility.rankOnly() ? new double[seats] : null;
+    for (int place = 0; utilityOfPlace != null && place < seats; place++) {
       utilityOfPlace[place] = utility.value(variant, place);
     }
+    scoreGap = new double[splits];
+    seatUtility = new double[seats];
     rankSum = new long[splits];
     places = new int[splits * seats];
     games = new int[splits];
@@ -115,15 +124,22 @@ public final class PairScore {
     Arrays.fill(rankSum, 0);
     Arrays.fill(places, 0);
     Arrays.fill(games, 0);
+    Arrays.fill(scoreGap, 0);
     for (int game = 0; game < scores.length; game++) {
       int placement = placements.placement(wall, game);
       int split = splitOf[placement];
       int[] slots = slotOfSeat[placement];
+      double mean = 0;
+      if (utilityOfPlace == null) {
+        finalUtility.finalValues(placements.variant(), scores[game], seatUtility);
+        for (double value : seatUtility) mean += value / seats;
+      }
       for (int seat = 0; seat < seats; seat++) {
         if (slots[seat] == 0) {
           int place = Placement.rank(scores[game], seat);
           rankSum[split] += place + 1;
           places[split * seats + place]++;
+          scoreGap[split] += utilityOfPlace == null ? seatUtility[seat] - mean : 0;
         }
       }
       games[split]++;
@@ -140,8 +156,8 @@ public final class PairScore {
         continue;
       }
       double candidates = (double) candidateSeats[split] * games[split];
-      double gap = 0;
-      for (int place = 0; place < seats; place++) {
+      double gap = utilityOfPlace == null ? scoreGap[split] / candidates : 0;
+      for (int place = 0; utilityOfPlace != null && place < seats; place++) {
         gap += (places[split * seats + place] / candidates - share) * utilityOfPlace[place];
       }
       rankBySplit[split] = scale[split] * (rankSum[split] / candidates - middle);

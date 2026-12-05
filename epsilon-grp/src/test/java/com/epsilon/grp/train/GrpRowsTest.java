@@ -41,7 +41,7 @@ public class GrpRowsTest {
               };
           for (int handEnd = 0; into != null && handEnd < game.handEnds().size(); handEnd++) {
             into.add(
-                row(game.handEnds().get(handEnd).key(), game.realizedPermutation(handEnd), cohort));
+                row(game.handEnds().get(handEnd).key(), game.realizedOutcome(handEnd), cohort));
           }
         }
       }

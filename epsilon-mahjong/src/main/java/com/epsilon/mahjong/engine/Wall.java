@@ -311,13 +311,34 @@ public final class Wall {
       tiles[position] = tile;
       positionOf[tile] = position;
     }
+    remapStreams(image);
+  }
+
+  /**
+   * 位置にある牌のうち、{@code replacement} に行き先がある牌（{@link #UNKNOWN} でない牌）を行き先の牌に替える。席別ツモ列のまだ使って
+   * いない項目も同じ置換で書き換える。手牌と牌山の間で牌を入れ替える並べ直し（{@link Transitions#resampleHidden}）が使う。
+   *
+   * @param replacement 元の物理 id → 新しい物理 id。替えない牌は {@link #UNKNOWN}
+   */
+  void remap(int[] replacement) {
+    for (int position = 0; position < size; position++) {
+      int moved = replacement[tiles[position]];
+      if (moved != UNKNOWN) {
+        tiles[position] = moved;
+        positionOf[moved] = position;
+      }
+    }
+    remapStreams(replacement);
+  }
+
+  private void remapStreams(int[] replacement) {
     if (!streamed) {
       return;
     }
     for (int seat = 0; seat < seats; seat++) {
       int base = seat * streamCapacity;
       for (int index = streamCursor[seat]; index < streamSize[seat]; index++) {
-        int moved = image[stream[base + index]];
+        int moved = replacement[stream[base + index]];
         if (moved != UNKNOWN) {
           stream[base + index] = moved;
         }

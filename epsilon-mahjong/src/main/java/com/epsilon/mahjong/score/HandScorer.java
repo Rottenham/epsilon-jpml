@@ -1,6 +1,7 @@
 package com.epsilon.mahjong.score;
 
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.WinContext.Source;
@@ -171,7 +172,12 @@ public final class HandScorer {
       int pair = decomposition.pair();
       long yaku = handYaku | setYaku(triplets, runs, runCount, pair);
       long yakuman = handYakuman | setYakuman(triplets, pair);
-      int pairFu = Fu.pair(pair, context.seatWind(), context.roundWind());
+      int pairFu =
+          Fu.pair(
+              pair,
+              context.seatWind(),
+              context.roundWind(),
+              context.variant().has(RuleFlag.DOUBLE_WIND_PAIR_FU));
       int concealedCount = Long.bitCount(concealedTriplets) + ankans;
       for (int waits = decomposition.waits(winning); waits != 0; waits &= waits - 1) {
         Wait wait = WAITS[Integer.numberOfTrailingZeros(waits)];
@@ -294,7 +300,9 @@ public final class HandScorer {
       return;
     }
     int han = han(counted) + dora + aka + ura + nuki;
-    int base = ScoreMath.base(han, fu, 0);
+    int limitedHan =
+        context.variant().has(RuleFlag.KAZOE_YAKUMAN) ? han : Math.min(han, ScoreMath.KAZOE_HAN - 1);
+    int base = ScoreMath.base(limitedHan, fu, 0);
     if (base > bestBase || base == bestBase && (han > bestHan || han == bestHan && fu > bestFu)) {
       keep(counted, han, fu, 0, base);
     }
@@ -439,7 +447,7 @@ public final class HandScorer {
           case DOUBLE_RIICHI -> ScoringYaku.DOUBLE_RIICHI.bit();
         };
     yaku |=
-        when(ScoringYaku.IPPATSU, context.ippatsu())
+        when(ScoringYaku.IPPATSU, context.ippatsu() && context.variant().has(RuleFlag.IPPATSU))
             | when(ScoringYaku.MENZEN_TSUMO, closed && tsumo);
     ScoringYaku sourceYaku = context.source().yaku();
     if (sourceYaku != null) {
@@ -488,12 +496,15 @@ public final class HandScorer {
       dora += doraCount(tiles.doraOf(context.indicator(i)));
     }
     ura = 0;
-    if (context.riichi() != RiichiState.NONE) {
+    if (context.riichi() != RiichiState.NONE && context.variant().has(RuleFlag.URA_DORA)) {
       for (int i = 0; i < context.uraIndicatorCount(); i++) {
         ura += doraCount(tiles.doraOf(context.uraIndicator(i)));
       }
     }
-    aka = Long.bitCount(context.redFives()) + Long.bitCount(meldReds);
+    aka =
+        context.variant().has(RuleFlag.AKA_DORA)
+            ? Long.bitCount(context.redFives()) + Long.bitCount(meldReds)
+            : 0;
     nuki = context.nuki();
   }
 

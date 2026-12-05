@@ -12,6 +12,7 @@ import com.epsilon.mahjong.engine.TurnEvent;
 import com.epsilon.mahjong.rules.EndKind;
 import com.epsilon.mahjong.rules.HypotheticalEnd;
 import com.epsilon.mahjong.rules.RankUtility;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.RoundOutcome;
 import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.rules.TableState;
@@ -98,7 +99,8 @@ public final class UraExpectation {
   }
 
   /**
-   * 局末の値を求める。実際の値はいつも求める。期待値は、立直の和了で終わった局で、求めるよう指定したときだけ求める。
+   * 局末の値を求める。実際の値はいつも求める。期待値は、立直の和了で終わった局で、求めるよう指定したときだけ求める。裏ドラの無いルール
+   * （連盟）では期待値を求めず、実際の値を使う。
    *
    * @param full 局末の局面
    * @param end 局の終わり方と結果
@@ -120,7 +122,7 @@ public final class UraExpectation {
     RoundOutcome outcome = end.outcome();
     riichiWin = scanWinners(full, end, outcome);
     kan = riichiWin && kan(full);
-    if (riichiWin && average) {
+    if (riichiWin && average && variant.has(RuleFlag.URA_DORA)) {
       averaged = true;
       groups = 1;
       if (varyingCount > 0) average(full, end, outcome, start, history);
@@ -254,7 +256,7 @@ public final class UraExpectation {
       phi.values(history, table, out);
       return;
     }
-    for (int seat = 0; seat < seats; seat++) out[seat] = utility.value(variant, table.rank(seat));
+    utility.finalValues(table, out);
   }
 
   /** 局の結果を写して基本点を差し替え、精算した次局の卓を返す（次の呼び出しまで有効）。 */

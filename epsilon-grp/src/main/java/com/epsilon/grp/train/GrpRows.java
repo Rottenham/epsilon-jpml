@@ -153,7 +153,7 @@ public final class GrpRows implements TrainingLoop.Rows {
           cohorts = Arrays.copyOf(cohorts, capacity);
         }
         keys[size] = key;
-        permutations[size] = (byte) game.realizedPermutation(handEnd);
+        permutations[size] = (byte) game.realizedOutcome(handEnd);
         cohorts[size] = cohort;
         size++;
       }

@@ -71,7 +71,8 @@ public class VariantTest {
           variant.liveWall() + Variant.DEAD_WALL + Variant.HAND * variant.seats(),
           variant.tiles().size());
       Assert.assertTrue(variant.maxPublicEvents() <= Byte.MAX_VALUE, variant.name());
-      Assert.assertEquals(variant.finalRound() + 1, 3 * variant.seats());
+      int rounds = variant.has(RuleFlag.WEST_EXTENSION) ? 3 : 2;
+      Assert.assertEquals(variant.finalRound() + 1, rounds * variant.seats(), variant.name());
     }
   }
 

@@ -9,6 +9,7 @@ import com.epsilon.agent.observe.Observation;
 import com.epsilon.classic.input.OwnHand;
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
@@ -45,6 +46,7 @@ final class Projection {
   private final ShapeAnalyzer analyzer;
   private final WaitScores waits;
   private final WinContext context;
+  private final boolean akaScores;
   private final HandShape probe = new HandShape();
   private final int[] remaining = new int[Tiles.KINDS];
 
@@ -62,6 +64,7 @@ final class Projection {
     analyzer = new ShapeAnalyzer(variant);
     waits = new WaitScores(variant);
     context = waits.context();
+    akaScores = variant.has(RuleFlag.AKA_DORA);
     current = new OwnHand(variant);
     after = new OwnHand(variant);
   }
@@ -177,7 +180,8 @@ final class Projection {
       confirmed++;
     }
     confirmed += straights(runs) + (threeColors(runs) ? 1 : 0);
-    out.setHand(simple, Integer.bitCount(suits) <= 1, hand.dora(tiles), hand.aka(), confirmed);
+    int aka = akaScores ? hand.aka() : 0;
+    out.setHand(simple, Integer.bitCount(suits) <= 1, hand.dora(tiles), aka, confirmed);
   }
 
   /** 聴牌の手について、役のある待ちの枚数とロンの点数を書く。聴牌でなければ全て 0 を書く。 */

@@ -45,10 +45,14 @@ public final class InputSchema {
   public static final InputFormat FOUR_PLAYER = new InputFormat(Variant.TENHOU_4P, Set.of());
   public static final InputFormat THREE_PLAYER = new InputFormat(Variant.TENHOU_3P, Set.of());
 
+  /** 連盟の四人打ち。並びとフィンガープリントは {@link #FOUR_PLAYER} と同じで、天鳳の四人打ちの重みをそのまま読める。 */
+  public static final InputFormat JPML = new InputFormat(Variant.JPML_4P, Set.of());
+
   /** ルールの基本入力形式を返す。 */
   public static InputFormat of(Variant variant) {
     return switch (variant) {
       case TENHOU_4P -> FOUR_PLAYER;
+      case JPML_4P -> JPML;
       case TENHOU_3P -> THREE_PLAYER;
     };
   }
@@ -241,7 +245,8 @@ public final class InputSchema {
         v -> oneOf(Wind.class, v),
         (r, c) -> c.value(0, Wind.ofTile(r.observation.roundWindTile()))),
     /** 局（東 1 局 = 1 … 西場の最後の局）。 */
-    KYOKU(v -> FieldSpec.ids(v.finalRound() + 1), (r, c) -> c.id(0, r.observation.kyoku())),
+    /** 幅は西入を含む最長の局の数。西入の無いルール（連盟）でも同じ幅にして、天鳳の重みを読めるようにする。 */
+    KYOKU(v -> FieldSpec.ids(3 * v.seats()), (r, c) -> c.id(0, r.observation.kyoku())),
     /** 本場（{@link InputSchema#STICK_SATURATION} 以上はまとめる。厳密な値はラダーと待ちの射影が使う）。 */
     HONBA(
         v -> FieldSpec.count(STICK_SATURATION),

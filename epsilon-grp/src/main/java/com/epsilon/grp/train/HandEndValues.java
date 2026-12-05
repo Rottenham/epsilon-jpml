@@ -3,6 +3,7 @@ package com.epsilon.grp.train;
 import com.epsilon.grp.FinalRound;
 import com.epsilon.grp.FinalRoundWorkspace;
 import com.epsilon.grp.GrpNetwork;
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpState;
 import com.epsilon.grp.GrpWorkspace;
 import com.epsilon.grp.Phi;
@@ -69,7 +70,7 @@ public final class HandEndValues {
   }
 
   /**
-   * GrpNetwork の出力から値を作る。Φ と周辺確率はネットワークと同じ式（RankPermutations）で求めるので、Φ は Phi が返す値と
+   * GrpNetwork の出力から値を作る。Φ と周辺確率はネットワークと同じ式（GrpOutcomes）で求めるので、Φ は Phi が返す値と
    * ビット単位で同じになる。実際の順列の確率が double で 0 にアンダーフローしたときは、対数確率をロジットから求め直す。
    * ネットワークのルールが局末と違えば IllegalArgumentException を投げる。
    */
@@ -79,7 +80,7 @@ public final class HandEndValues {
           "A " + network.variant() + " network for " + ends.variant + " hand ends");
     }
     int seats = ends.seats;
-    RankPermutations table = RankPermutations.of(ends.variant);
+    GrpOutcomes table = GrpOutcomes.of(ends.variant);
     double[] probabilities = new double[table.count()];
     double[] seatPhi = new double[seats];
     double[] seatMarginals = new double[seats * seats];
@@ -88,7 +89,7 @@ public final class HandEndValues {
     double[] jointLog = new double[ends.handEnds()];
     for (int h = 0; h < ends.handEnds(); h++) {
       jointLog[h] = network(ends, h, network, workspace, probabilities);
-      table.phi(probabilities, ends.dealer[h], ends.utility, seatPhi);
+      table.phi(probabilities, ends.states[h], ends.utility, seatPhi);
       table.marginals(probabilities, ends.dealer[h], seatMarginals);
       System.arraycopy(seatPhi, 0, phi, h * seats, seats);
       System.arraycopy(seatMarginals, 0, marginals, h * seats * seats, seats * seats);
@@ -97,7 +98,7 @@ public final class HandEndValues {
   }
 
   /**
-   * 局末 1 つについて、順列ごとの確率をネットワークで求めて書き込み、実際の順列の対数確率を返す。確率が double で 0 に
+   * 局末 1 つについて、結果ごとの確率をネットワークで求めて書き込み、実際の結果の対数確率を返す。確率が double で 0 に
    * アンダーフローしたときは、対数確率をロジットから求め直す。
    */
   private static double network(
@@ -179,6 +180,10 @@ public final class HandEndValues {
     if (round.variant() != ends.variant) {
       throw new IllegalArgumentException(
           "A " + round.variant() + " final round for " + ends.variant + " hand ends");
+    }
+    if (GrpOutcomes.of(ends.variant).floating()) {
+      throw new IllegalArgumentException(
+          "The final round enumerates rank permutations, not the " + ends.variant + " outcomes");
     }
     int seats = ends.seats;
     int square = seats * seats;

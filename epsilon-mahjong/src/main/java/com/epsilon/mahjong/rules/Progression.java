@@ -137,7 +137,7 @@ public final class Progression {
           "Round " + round + " and " + scores.length + " scores do not fit " + variant);
     }
     for (int score : scores) {
-      if (busts(score)) {
+      if (variant.has(RuleFlag.BUST) && busts(score)) {
         return true;
       }
     }
@@ -148,7 +148,8 @@ public final class Progression {
     boolean reached = reachesReturn(variant, scores[top]);
     return switch (dealer) {
       case PASSES -> reached || round == variant.finalRound();
-      case CONTINUES -> reached && top == variant.dealer(round);
+      case CONTINUES ->
+          variant.has(RuleFlag.DEALER_STOP) && reached && top == variant.dealer(round);
       case ABORTIVE -> false;
     };
   }

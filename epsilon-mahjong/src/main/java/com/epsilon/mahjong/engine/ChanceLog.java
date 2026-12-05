@@ -169,6 +169,32 @@ public final class ChanceLog {
     see(physicalId);
   }
 
+  /**
+   * イベントの牌に置換を掛ける（{@link Transitions#resampleHidden}）。行き先が {@link Wall#UNKNOWN} の牌は変えない。
+   *
+   * @param replacement 元の物理 id → 新しい物理 id
+   */
+  void remap(int[] replacement) {
+    for (int index = 0; index < size; index++) {
+      int moved = replacement[tile(index)];
+      if (moved != Wall.UNKNOWN) {
+        tile[at(index)] = (byte) moved;
+      }
+    }
+  }
+
+  /**
+   * 手牌と牌山の間で入れ替えた牌の、誰にも見えないかどうかを書き換え、種類ごとの見えない枚数を合わせる。
+   * {@link Transitions#resampleHidden} が使う。
+   */
+  void setHidden(int physicalId, boolean hidden) {
+    if (hidden(physicalId) == hidden) {
+      return;
+    }
+    seen[physicalId >>> 6] ^= 1L << physicalId;
+    unseen[Tiles.kind(physicalId)] += (byte) (hidden ? 1 : -1);
+  }
+
   private void see(int physicalId) {
     seen[physicalId >>> 6] |= 1L << physicalId;
   }

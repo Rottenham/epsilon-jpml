@@ -1,5 +1,6 @@
 package com.epsilon.grp;
 
+import com.epsilon.mahjong.rules.JpmlScore;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
 import java.util.Random;
@@ -18,7 +19,7 @@ public class GrpNetworkTest {
         GrpShape shape = GrpFixtures.shape(variant, 16, phaseHeads);
         GrpNetwork network = GrpFixtures.network(shape, 11, 0.8);
         GrpWorkspace workspace = GrpWorkspace.of(shape);
-        RankPermutations table = RankPermutations.of(variant);
+        GrpOutcomes table = GrpOutcomes.of(variant);
         int seats = variant.seats();
         double[] probabilities = new double[table.count()];
         double[] marginals = new double[seats * seats];
@@ -31,7 +32,7 @@ public class GrpNetworkTest {
             total += probability;
           }
           Assert.assertEquals(total, 1, TOLERANCE);
-          table.marginals(probabilities, marginals);
+          table.marginals(probabilities, 0, marginals);
           for (int i = 0; i < seats; i++) {
             double row = 0;
             double column = 0;
@@ -55,6 +56,7 @@ public class GrpNetworkTest {
       GrpWorkspace workspace = GrpWorkspace.of(shape);
       double[] phi = new double[variant.seats()];
       for (RankUtility utility : RankUtility.values()) {
+        if (!utility.rankOnly()) continue;
         double lowest = utility.value(variant, variant.seats() - 1);
         double highest = utility.value(variant, 0);
         double sum = 0;
@@ -102,6 +104,54 @@ public class GrpNetworkTest {
             phi[(state.dealer() + seat) % 4], expected, TOLERANCE, state + " seat " + seat);
       }
     }
+  }
+
+  /** JPML のネットワークの Φ は、結果ごとの順位点の期待値に局末の点を素点として足して 30 で割った値。順位点は席の和が 0 になる。 */
+  @Test
+  public void jpmlPhiAddsTheExpectedRankPointsToTheRawScore() {
+    Variant variant = Variant.JPML_4P;
+    GrpShape shape = GrpFixtures.shape(variant, 16, true);
+    GrpNetwork network = GrpFixtures.network(shape, 29, 1.0);
+    GrpWorkspace workspace = GrpWorkspace.of(shape);
+    GrpOutcomes table = GrpOutcomes.of(variant);
+    Assert.assertEquals(table.count(), 24 * 5);
+    double[] probabilities = new double[table.count()];
+    double[] phi = new double[4];
+    Random random = new Random(31);
+    for (int trial = 0; trial < 200; trial++) {
+      GrpState state = GrpFixtures.state(variant, random);
+      network.permutations(state, workspace, probabilities);
+      network.phi(state, RankUtility.JPML, workspace, phi);
+      double total = 0;
+      for (int seat = 0; seat < 4; seat++) {
+        double rankPoints = 0;
+        for (int outcome = 0; outcome < table.count(); outcome++) {
+          rankPoints +=
+              probabilities[outcome] * JpmlScore.rankPoints(outcome % 5, table.rank(outcome, seat));
+        }
+        int absolute = (state.dealer() + seat) % 4;
+        double raw = (state.score(absolute) - JpmlScore.TARGET) / 1000.0;
+        Assert.assertEquals(phi[absolute], (raw + rankPoints) / 30, TOLERANCE, state + " " + seat);
+        total += phi[absolute] - raw / 30;
+      }
+      Assert.assertEquals(total, 0, TOLERANCE, state.toString());
+    }
+  }
+
+  /** 結果の番号は 順列 × 5 ＋ 浮いた人の数。天鳳のルールでは順列の番号そのもの。 */
+  @Test
+  public void realizedOutcomesCountTheFloatingSeats() {
+    int[] scores = {24_000, 41_000, 30_000, 25_000};
+    int permutation = RankPermutations.of(Variant.JPML_4P).realized(scores, 1);
+    Assert.assertEquals(GrpOutcomes.of(Variant.JPML_4P).realized(scores, 1), permutation * 5 + 2);
+    Assert.assertEquals(GrpOutcomes.of(Variant.TENHOU_4P).realized(scores, 1), permutation);
+    Assert.assertEquals(GrpOutcomes.of(Variant.JPML_4P).rank(permutation * 5 + 2, 0), 0);
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            GrpOutcomes.of(Variant.TENHOU_4P)
+                .phi(new double[24], GrpFixtures.state(Variant.TENHOU_4P, new Random(1)),
+                    RankUtility.JPML, new double[4]));
   }
 
   @Test

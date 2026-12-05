@@ -25,26 +25,38 @@ final class Scene {
 
   static final Variant VARIANT = Variant.TENHOU_4P;
 
-  final Wall wall = new Wall(VARIANT);
-  final PublicState state = new PublicState(VARIANT);
-  final Hand[] hands = new Hand[VARIANT.seats()];
-  final ChanceLog chance = new ChanceLog(VARIANT);
-  final Decisions decisions = new Decisions(VARIANT);
-  final Resolution resolution = new Resolution(VARIANT);
-  final Window window = new Window(VARIANT);
-  final RuleWorkspace ws = new RuleWorkspace(VARIANT);
+  final Variant variant;
+  final Wall wall;
+  final PublicState state;
+  final Hand[] hands;
+  final ChanceLog chance;
+  final Decisions decisions;
+  final Resolution resolution;
+  final Window window;
+  final RuleWorkspace ws;
   final FullReader full;
 
-  private final TileSet set = VARIANT.tiles();
-  private final int[] wallTiles = new int[set.size()];
+  private final TileSet set;
+  private final int[] wallTiles;
   private final boolean[] used = new boolean[Tiles.PHYSICAL_IDS];
   private long nextId = 1;
 
   Scene(RoundStart start) {
+    variant = start.variant();
+    wall = new Wall(variant);
+    state = new PublicState(variant);
+    hands = new Hand[variant.seats()];
+    chance = new ChanceLog(variant);
+    decisions = new Decisions(variant);
+    resolution = new Resolution(variant);
+    window = new Window(variant);
+    ws = new RuleWorkspace(variant);
+    set = variant.tiles();
+    wallTiles = new int[set.size()];
     for (int seat = 0; seat < hands.length; seat++) {
-      hands[seat] = new Hand(VARIANT);
+      hands[seat] = new Hand(variant);
     }
-    TableState table = new TableState(VARIANT);
+    TableState table = new TableState(variant);
     table.set(start);
     state.start(table);
     Arrays.fill(wallTiles, Wall.UNKNOWN);
@@ -54,7 +66,12 @@ final class Scene {
 
   /** 全員の持ち点が配給原点の局面。 */
   static Scene first() {
-    return new Scene(RoundStart.first(VARIANT));
+    return first(VARIANT);
+  }
+
+  /** ルールを指定して、全員の持ち点が配給原点の局面。 */
+  static Scene first(Variant variant) {
+    return new Scene(RoundStart.first(variant));
   }
 
   /** 持ち点を席の順に指定した局面（合計は配給原点の 4 倍）。 */
@@ -89,6 +106,19 @@ final class Scene {
     state.discard(from, called, false, false);
     AkaSource aka = set.red(called) ? AkaSource.CALLED_TILE : AkaSource.NONE;
     int meld = Meld.pon(kind, RelativeSource.of(seat, from, hands.length), aka).id();
+    state.call(seat, meld);
+    hands[seat].addMeld(meld);
+    return this;
+  }
+
+  /** ほかの席が打った牌を大明槓して、その面子を足す（手牌から使う 3 枚は赤でない牌）。 */
+  Scene daiminkan(int seat, int from, String tile) {
+    int called = take(Scenes.faces(tile)[0]);
+    int kind = Tiles.kind(called);
+    for (int copy = 0; copy < 3; copy++) take(Face.of(kind, false));
+    state.discard(from, called, false, false);
+    AkaSource aka = set.red(called) ? AkaSource.CALLED_TILE : AkaSource.NONE;
+    int meld = Meld.daiminkan(kind, RelativeSource.of(seat, from, hands.length), aka).id();
     state.call(seat, meld);
     hands[seat].addMeld(meld);
     return this;
@@ -215,7 +245,7 @@ final class Scene {
    * @param tile 置く牌の表記
    */
   Scene ura(int index, String tile) {
-    wallTiles[Wall.uraPosition(VARIANT, index)] = take(Scenes.faces(tile)[0]);
+    wallTiles[Wall.uraPosition(variant, index)] = take(Scenes.faces(tile)[0]);
     wall.load(wallTiles);
     return this;
   }

@@ -1,9 +1,9 @@
 package com.epsilon.grp.train;
 
 import com.epsilon.grp.GrpNetwork;
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpState;
 import com.epsilon.grp.GrpWorkspace;
-import com.epsilon.grp.RankPermutations;
 import com.epsilon.grp.Seats;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,7 +65,7 @@ public final class TieJumps {
     for (int bin = 0; bin < BINS; bin++) {
       realizedCurve[bin] = realized.count(0, bin) > 0 ? realized.mean(0, bin) : Double.NaN;
     }
-    RankPermutations table = RankPermutations.of(ends.variant);
+    GrpOutcomes table = GrpOutcomes.of(ends.variant);
     double[] probabilities = new double[table.count()];
     double[] curve = new double[BINS];
     double[] predictedCurve = new double[BINS];
@@ -115,7 +115,7 @@ public final class TieJumps {
   private static double above(
       GrpNetwork network,
       GrpWorkspace workspace,
-      RankPermutations table,
+      GrpOutcomes table,
       GrpState state,
       NearTie tie,
       int difference,
@@ -131,9 +131,9 @@ public final class TieJumps {
     int firstRelative = Seats.relative(state.dealer(), tie.first(), seats);
     int secondRelative = Seats.relative(state.dealer(), tie.second(), seats);
     double probability = 0;
-    for (int permutation = 0; permutation < probabilities.length; permutation++) {
-      if (table.rank(permutation, firstRelative) < table.rank(permutation, secondRelative)) {
-        probability += probabilities[permutation];
+    for (int outcome = 0; outcome < probabilities.length; outcome++) {
+      if (table.rank(outcome, firstRelative) < table.rank(outcome, secondRelative)) {
+        probability += probabilities[outcome];
       }
     }
     return probability;

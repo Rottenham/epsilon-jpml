@@ -6,16 +6,22 @@ import com.epsilon.mahjong.engine.Decisions;
 import com.epsilon.mahjong.engine.FullView;
 import com.epsilon.mahjong.engine.RoundEnd;
 import com.epsilon.mahjong.engine.SeatView;
+import com.epsilon.mahjong.engine.TurnEvent;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.score.RiichiState;
+import com.epsilon.mahjong.score.ScoringYaku;
+import com.epsilon.mahjong.score.WinScore;
 import com.epsilon.mahjong.tile.Tiles;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 対局の内訳（診断用）。スロットごとに、局の結果と判断の傾向を席あたりで数える。どの席がどのスロットかは、半荘ごとの割り当てで渡す。
  *
  * <p>判断の傾向として数えるのは次の 4 つ。自分は立直しておらず他家の立直を受けて打牌するとき、全ての立直者の現物があればそれを切ったか。
- * 鳴ける場面で鳴いたか。立直できる場面で立直したか。抜いた北の数。
+ * 鳴ける場面で鳴いたか。立直できる場面で立直したか。抜いた北の数。和了ごとには、役（{@link ScoringYaku}）ごとにその役を含む和了の数と、巡目の段階ごとの和了の数・翻・点も数える。
  *
  * <p>1 つのインスタンスに同時に書けるのは 1 つのスレッドだけ。半荘ごとに数えて、牌山や卓でまとめるときに {@link #add} で足す。数は全て整数
  * なので、結果は足す順に依らない。
@@ -42,14 +48,49 @@ public final class PlayStats {
     CALLS_TAKEN,
     RIICHI_CHANCES,
     RIICHI_TAKEN,
-    NUKIS
+    NUKIS,
+    WINS_EARLY,
+    WINS_MID,
+    WINS_LATE,
+    HAN_EARLY,
+    HAN_MID,
+    HAN_LATE,
+    WIN_POINTS_EARLY,
+    WIN_POINTS_MID,
+    WIN_POINTS_LATE,
+    CHEAP_WINS,
+    HIGH_WINS,
+    HIGH_DEAL_INS,
+    LOSSES_1400,
+    LOSSES_2100,
+    SOLE_NOTENS,
+    DEALER_FEEDS,
+    DEALER_RIICHI_HANDS,
+    CHEAP_CHILD_DEAL_INS
   }
 
+  /** 和了の巡目の段階の名前。巡目は局末までに山から引いた牌の数 ÷ 席の数で、6 巡目までが序盤、12 巡目までが中盤。 */
+  private static final String[] PHASES = {"early", "mid", "late"};
+
+  private static final int TURNS_PER_PHASE = 6;
+
+  /** 安い和了・高い和了の境目。手の基本点を子のロンの点に直した値で、本場と供託は含めない（高いのは子の 5200 点以上）。 */
+  private static final int CHEAP_RON = 2_000;
+
+  private static final int HIGH_RON = 5_200;
+
+  /** 大きい失点の境目（1 局の点の動き。立直の供託と罰符を含む）。 */
+  private static final int LOSS_1400 = -1_400;
+
+  private static final int LOSS_2100 = -2_100;
+  private static final int YAKUMAN_HAN = 13;
   private static final int COUNTS = Count.values().length;
+  private static final ScoringYaku[] YAKU = ScoringYaku.values();
+  private static final int SLOT_COLUMNS = COUNTS + YAKU.length;
 
   private final int slots;
 
-  /** 添字は [スロット × 数の種類の数 ＋ 数の種類]。 */
+  /** 添字は [スロット × スロットの列の数 ＋ 数の種類]。役の数は数の種類の後ろに、役の順に並ぶ。 */
   private final long[] counts;
 
   /** @param slots 卓のスロットの数（1 以上） */
@@ -58,7 +99,7 @@ public final class PlayStats {
       throw new IllegalArgumentException("Play stats count at least one slot: " + slots);
     }
     this.slots = slots;
-    counts = new long[slots * COUNTS];
+    counts = new long[slots * SLOT_COLUMNS];
   }
 
   /** @return スロットの数 */
@@ -109,6 +150,13 @@ public final class PlayStats {
     if (action.type() == Action.Type.NUKI) {
       add(slot, Count.NUKIS, 1);
     }
+    boolean call =
+        action.type() == Action.Type.CHI
+            || action.type() == Action.Type.PON
+            || action.type() == Action.Type.DAIMINKAN;
+    if (call && player == view.dealer() && view.last().kind() == TurnEvent.Kind.DISCARD) {
+      add(slotOfSeat[view.last().seat()], Count.DEALER_FEEDS, 1);
+    }
     if (!canDiscard || riichi(view, player)) {
       return;
     }
@@ -148,10 +196,15 @@ public final class PlayStats {
     int seats = full.variant().seats();
     SeatView view = full.seat(0);
     RoundOutcome outcome = end.outcome();
+    int dealer = view.dealer();
+    boolean dealerRiichi = riichi(view, dealer);
     for (int seat = 0; seat < seats; seat++) {
       int slot = slotOfSeat[seat];
       add(slot, Count.HANDS, 1);
       add(slot, Count.NET_POINTS, end.delta(seat));
+      add(slot, Count.LOSSES_1400, end.delta(seat) <= LOSS_1400 ? 1 : 0);
+      add(slot, Count.LOSSES_2100, end.delta(seat) <= LOSS_2100 ? 1 : 0);
+      add(slot, Count.DEALER_RIICHI_HANDS, dealerRiichi && seat != dealer ? 1 : 0);
       if (riichi(view, seat)) {
         add(slot, Count.RIICHI_HANDS, 1);
       }
@@ -162,13 +215,14 @@ public final class PlayStats {
         }
       }
     }
+    int turn = (full.variant().liveWall() - view.liveLeft()) / seats;
+    int phase = Math.min(PHASES.length - 1, turn / TURNS_PER_PHASE);
     switch (outcome.kind()) {
       case TSUMO -> {
         int winner = outcome.winner(0);
         int slot = slotOfSeat[winner];
-        add(slot, Count.WINS, 1);
         add(slot, Count.TSUMO, 1);
-        add(slot, Count.WIN_POINTS, end.delta(winner));
+        addWin(slot, end.score(0), end.delta(winner), phase);
       }
       case RON -> {
         int loser = outcome.loser();
@@ -176,19 +230,32 @@ public final class PlayStats {
         add(loserSlot, Count.DEAL_INS, 1);
         add(loserSlot, Count.DEAL_IN_POINTS, -end.delta(loser));
         boolean toRiichi = false;
+        boolean toHigh = false;
+        boolean cheapChild = false;
         for (int index = 0; index < outcome.winnerCount(); index++) {
           int winner = outcome.winner(index);
-          add(slotOfSeat[winner], Count.WINS, 1);
-          add(slotOfSeat[winner], Count.WIN_POINTS, end.delta(winner));
+          addWin(slotOfSeat[winner], end.score(index), end.delta(winner), phase);
           toRiichi |= riichi(view, winner);
+          toHigh |= childRon(end.score(index)) >= HIGH_RON;
+          cheapChild |= winner != dealer && childRon(end.score(index)) <= CHEAP_RON;
+        }
+        if (dealerRiichi && loser != dealer && cheapChild) {
+          add(loserSlot, Count.CHEAP_CHILD_DEAL_INS, 1);
         }
         if (toRiichi) {
           add(loserSlot, Count.DEAL_INS_TO_RIICHI, 1);
         }
+        if (toHigh) {
+          add(loserSlot, Count.HIGH_DEAL_INS, 1);
+        }
       }
       case EXHAUSTIVE -> {
+        boolean soleNoten = Integer.bitCount(outcome.tenpaiMask()) == seats - 1;
         for (int seat = 0; seat < seats; seat++) {
           add(slotOfSeat[seat], Count.DRAWS, 1);
+          if (soleNoten && (outcome.tenpaiMask() & 1 << seat) == 0) {
+            add(slotOfSeat[seat], Count.SOLE_NOTENS, 1);
+          }
           if ((outcome.tenpaiMask() & 1 << seat) != 0) {
             add(slotOfSeat[seat], Count.TENPAI_AT_DRAW, 1);
           }
@@ -262,6 +329,66 @@ public final class PlayStats {
         get(slot, Count.NUKIS) / hands);
   }
 
+  /** @return そのスロットの和了のうち、その役を含む和了の割合（役の名前ごと、役の順。1 度も出ていない役は含めない） */
+  public Map<String, Double> yakuShares(int slot) {
+    double wins = Math.max(1, get(slot, Count.WINS));
+    Map<String, Double> shares = new LinkedHashMap<>();
+    for (ScoringYaku yaku : YAKU) {
+      long count = counts[slot * SLOT_COLUMNS + COUNTS + yaku.ordinal()];
+      if (count > 0) {
+        shares.put(yaku.name(), count / wins);
+      }
+    }
+    return shares;
+  }
+
+  /**
+   * @return そのスロットの、和了の巡目の段階（early・mid・late）ごとの 1 席・1 局あたりの和了率（{@code <段階>WinRate}）と、和了 1 回
+   *     あたりの平均の翻（{@code <段階>Han}）・点の増減（{@code <段階>Points}）
+   */
+  public Map<String, Double> phases(int slot) {
+    double hands = Math.max(1, get(slot, Count.HANDS));
+    int base = slot * SLOT_COLUMNS;
+    Map<String, Double> values = new LinkedHashMap<>();
+    for (int phase = 0; phase < PHASES.length; phase++) {
+      long wins = counts[base + Count.WINS_EARLY.ordinal() + phase];
+      double perWin = Math.max(1, wins);
+      values.put(PHASES[phase] + "WinRate", wins / hands);
+      values.put(PHASES[phase] + "Han", counts[base + Count.HAN_EARLY.ordinal() + phase] / perWin);
+      values.put(
+          PHASES[phase] + "Points", counts[base + Count.WIN_POINTS_EARLY.ordinal() + phase] / perWin);
+    }
+    return values;
+  }
+
+  /**
+   * @return そのスロットの打ち方の割合: 和了のうち安い和了（{@code cheapWinShare}、子のロンに直して 2000 点以下）と高い和了
+   *     （{@code highWinShare}、5200 点以上）の割合、1 局あたりに高い手へ放銃した割合（{@code highDealInRate}）、流局のうち聴牌
+   *     していた割合（{@code drawTenpaiRate}）。1 局あたりの、1400 点以上・2100 点以上失った割合（{@code loss1400Rate}・
+   *     {@code loss2100Rate}。立直の供託と罰符も含む）、一人だけノーテンで流局した割合（{@code soleNotenRate}）、打牌を親に鳴かれた
+   *     割合（{@code dealerFeedRate}）。親が立直した子の局のうち、子の安い手（子のロン 2000 点以下）に放銃した割合
+   *     （{@code cheapChildDealInRate}。差し込みを含む）
+   */
+  public Map<String, Double> style(int slot) {
+    double wins = Math.max(1, get(slot, Count.WINS));
+    double hands = Math.max(1, get(slot, Count.HANDS));
+    double draws = Math.max(1, get(slot, Count.DRAWS));
+    Map<String, Double> values = new LinkedHashMap<>();
+    values.put("cheapWinShare", get(slot, Count.CHEAP_WINS) / wins);
+    values.put("highWinShare", get(slot, Count.HIGH_WINS) / wins);
+    values.put("highDealInRate", get(slot, Count.HIGH_DEAL_INS) / hands);
+    values.put("drawTenpaiRate", get(slot, Count.TENPAI_AT_DRAW) / draws);
+    values.put("loss1400Rate", get(slot, Count.LOSSES_1400) / hands);
+    values.put("loss2100Rate", get(slot, Count.LOSSES_2100) / hands);
+    values.put("soleNotenRate", get(slot, Count.SOLE_NOTENS) / hands);
+    values.put("dealerFeedRate", get(slot, Count.DEALER_FEEDS) / hands);
+    values.put(
+        "cheapChildDealInRate",
+        get(slot, Count.CHEAP_CHILD_DEAL_INS)
+            / Math.max(1.0, get(slot, Count.DEALER_RIICHI_HANDS)));
+    return values;
+  }
+
   /**
    * 1 席・1 局あたりの率。
    *
@@ -285,11 +412,35 @@ public final class PlayStats {
   }
 
   private void add(int slot, Count count, long amount) {
-    counts[slot * COUNTS + count.ordinal()] += amount;
+    counts[slot * SLOT_COLUMNS + count.ordinal()] += amount;
+  }
+
+  private static int childRon(WinScore score) {
+    return ScoreMath.ron(score.base(), false);
+  }
+
+  /**
+   * 和了 1 回を、和了の数と点、巡目の段階ごとの数・翻・点、安い・高い和了の数、役ごとの数に足す。役満は 1 倍につき 13 翻と
+   * 数える。
+   */
+  private void addWin(int slot, WinScore score, int points, int phase) {
+    add(slot, Count.WINS, 1);
+    add(slot, Count.WIN_POINTS, points);
+    int base = slot * SLOT_COLUMNS;
+    counts[base + Count.WINS_EARLY.ordinal() + phase]++;
+    counts[base + Count.HAN_EARLY.ordinal() + phase] +=
+        score.yakuman() > 0 ? YAKUMAN_HAN * score.yakuman() : score.han();
+    counts[base + Count.WIN_POINTS_EARLY.ordinal() + phase] += points;
+    int value = childRon(score);
+    add(slot, Count.CHEAP_WINS, value <= CHEAP_RON ? 1 : 0);
+    add(slot, Count.HIGH_WINS, value >= HIGH_RON ? 1 : 0);
+    for (long bits = score.yaku(); bits != 0; bits &= bits - 1) {
+      counts[base + COUNTS + Long.numberOfTrailingZeros(bits)]++;
+    }
   }
 
   private long get(int slot, Count count) {
-    return counts[slot * COUNTS + count.ordinal()];
+    return counts[slot * SLOT_COLUMNS + count.ordinal()];
   }
 
   private static boolean riichi(SeatView view, int seat) {

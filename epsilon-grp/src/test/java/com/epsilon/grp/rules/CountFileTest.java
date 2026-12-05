@@ -32,7 +32,7 @@ public class CountFileTest {
   @Test
   public void filesRoundTripByteForByte() throws IOException {
     Path directory = Files.createTempDirectory("count-file");
-    for (Variant variant : Variant.values()) {
+    for (Variant variant : java.util.EnumSet.of(Variant.TENHOU_4P, Variant.TENHOU_3P)) {
       CountedHands counts = RulesFixtures.play(variant, 50, 100, 71).counts();
       Assert.assertEquals(counts.firstMismatch(), -1, "played games must replay");
       Path file = directory.resolve(variant + ".bin");

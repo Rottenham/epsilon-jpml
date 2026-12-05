@@ -37,9 +37,16 @@ public record PhiSetup(PhiSettings phi, Variant variant, long seed) {
     return phi instanceof PhiSettings.SelfGrp;
   }
 
-  /** 主経路の半荘を grp/records に記録し、全ての局について始まりの卓と結果を grp/counts に記録するなら true。 */
+  /**
+   * 主経路の半荘を grp/records に記録し、全ての局について始まりの卓と結果を grp/counts に記録するなら true。自分の GRP では運用の設定で、
+   * SCORE_SMOOTH では records のキーで決める。
+   */
   public boolean records() {
-    return phi instanceof PhiSettings.SelfGrp self && self.grp().monitor().records();
+    return switch (phi) {
+      case PhiSettings.SelfGrp self -> self.grp().monitor().records();
+      case PhiSettings.ScoreSmooth smooth -> smooth.records();
+      default -> false;
+    };
   }
 
   /** 記録した半荘を Φ で採点するなら true。 */

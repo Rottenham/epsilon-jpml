@@ -2,6 +2,7 @@ package com.epsilon.mahjong.engine;
 
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.AbortiveDraw;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -314,7 +315,7 @@ final class Steps {
     }
     hand.addMeld(meldId);
     state.clearIppatsu();
-    if (meld.type() == Meld.Type.DAIMINKAN) {
+    if (meld.type() == Meld.Type.DAIMINKAN && state.variant().has(RuleFlag.KAN_DORA)) {
       state.deferDora();
     }
   }

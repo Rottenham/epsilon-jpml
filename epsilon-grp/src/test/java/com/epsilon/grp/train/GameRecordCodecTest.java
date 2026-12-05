@@ -138,7 +138,7 @@ public class GameRecordCodecTest {
         GrpState state = game.handEnds().get(handEnd);
         Assert.assertEquals(
             game.endedRound(handEnd), handEnd == 0 ? 0 : game.handEnds().get(handEnd - 1).round());
-        int permutation = game.realizedPermutation(handEnd);
+        int permutation = game.realizedOutcome(handEnd);
         for (int relative = 0; relative < 4; relative++) {
           int seat = (state.dealer() + relative) % 4;
           Assert.assertEquals(table.rank(permutation, relative), game.finalRank(seat));

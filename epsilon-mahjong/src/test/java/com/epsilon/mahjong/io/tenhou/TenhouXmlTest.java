@@ -12,6 +12,7 @@ import com.epsilon.mahjong.rules.EndKind;
 import com.epsilon.mahjong.rules.RoundOutcome;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.ScoringYaku;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +22,9 @@ import org.testng.annotations.Test;
 
 /** 天鳳の XML を書いて読み直すテスト。天鳳が書く形の牌譜の読み、局の番号、牌のタグ、読まない牌譜も確かめる。 */
 public class TenhouXmlTest {
+
+  /** 天鳳の牌譜が表せるルール。 */
+  private static final EnumSet<Variant> TENHOU_VARIANTS = EnumSet.of(Variant.TENHOU_4P, Variant.TENHOU_3P);
 
   private static final Variant VARIANT = Variant.TENHOU_4P;
 
@@ -195,7 +199,7 @@ public class TenhouXmlTest {
    */
   @Test
   public void namesComeFromTheUnTags() {
-    for (Variant variant : Variant.values()) {
+    for (Variant variant : TENHOU_VARIANTS) {
       List<String> names = List.of("A", "B", "C", "D").subList(0, variant.seats());
       RecordedGame game = TenhouXml.read(TenhouXml.write(named(variant, names)), "named");
       Assert.assertEquals(game.meta().source(), RecordedGame.Source.TENHOU, variant.toString());
@@ -278,9 +282,10 @@ public class TenhouXmlTest {
     Assert.assertEquals(TenhouXml.variant(169), Variant.TENHOU_4P);
     Assert.assertEquals(TenhouXml.variant(185), Variant.TENHOU_3P);
     Assert.assertEquals(TenhouXml.variant(249), Variant.TENHOU_3P);
-    for (Variant variant : Variant.values()) {
+    for (Variant variant : TENHOU_VARIANTS) {
       Assert.assertEquals(TenhouXml.variant(TenhouRule.hanchan(variant)), variant);
     }
+    Assert.assertThrows(IllegalArgumentException.class, () -> TenhouRule.hanchan(Variant.JPML_4P));
     Assert.assertEquals(TenhouRule.hanchan(Variant.TENHOU_4P), 9);
     Assert.assertEquals(TenhouRule.hanchan(Variant.TENHOU_3P), 25);
   }

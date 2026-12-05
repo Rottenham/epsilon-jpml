@@ -6,8 +6,8 @@ import com.epsilon.mahjong.rules.Variant;
 import java.util.Objects;
 
 /**
- * GRP のネットワーク。h1 = ReLU(W1·x ＋ b1)、h2 = ReLU(W2·h1 ＋ b2)、z = W3·h2 ＋ b3、p = softmax(z)。p は最終順位の S! 通りの
- * 順列それぞれの確率。席は相対席で、順列の番号は RankPermutations に従う。段階ごとの出力ヘッドを持つときは、次局の段階
+ * GRP のネットワーク。h1 = ReLU(W1·x ＋ b1)、h2 = ReLU(W2·h1 ＋ b2)、z = W3·h2 ＋ b3、p = softmax(z)。p は終局の結果（天鳳のルールでは
+ * 最終順位の S! 通りの順列、JPML では順列と浮いた人の数の組）それぞれの確率。席は相対席で、結果の番号は GrpOutcomes に従う。段階ごとの出力ヘッドを持つときは、次局の段階
  * （GrpPhase）の W3・b3 を使う。重みは書き換えず、作業領域はスレッドごとに持つ。
  *
  * <p>層の計算には Dense を使う。隠れ層は float、z と softmax は double で求め、指数は StrictMath で求める。値は卓だけで決まり、
@@ -17,7 +17,7 @@ public final class GrpNetwork implements GrpModel {
 
   private final GrpShape shape;
   private final GrpLayout layout;
-  private final RankPermutations permutations;
+  private final GrpOutcomes outcomes;
   private final float[] weights;
 
   /** テンソルごとの、重みの配列の中での開始位置（GrpTensor の宣言の順）。 */
@@ -31,11 +31,11 @@ public final class GrpNetwork implements GrpModel {
     this.shape = shape;
     this.weights = weights;
     layout = shape.layout();
-    permutations = RankPermutations.of(shape.variant());
+    outcomes = GrpOutcomes.of(shape.variant());
     starts = GrpTensor.starts(shape);
     width = layout.width();
     hidden = shape.hidden();
-    outputs = permutations.count();
+    outputs = outcomes.count();
   }
 
   /**
@@ -76,18 +76,18 @@ public final class GrpNetwork implements GrpModel {
   }
 
   /**
-   * 順列ごとの確率を書く。
+   * 結果ごとの確率を書く。
    *
-   * @param out 書き先（長さ S!）
+   * @param out 書き先（長さは結果の数）
    */
   public void permutations(GrpState state, GrpWorkspace workspace, double[] out) {
     permutations(check(workspace).encoder.load(state), workspace, out);
   }
 
   /**
-   * 半荘が続く卓の、順列ごとの確率を書く。
+   * 半荘が続く卓の、結果ごとの確率を書く。
    *
-   * @param out 書き先（長さ S!）
+   * @param out 書き先（長さは結果の数）
    */
   public void permutations(TableState table, GrpWorkspace workspace, double[] out) {
     requireOutput(out, outputs);
@@ -96,10 +96,10 @@ public final class GrpNetwork implements GrpModel {
   }
 
   /**
-   * 順列 k の対数確率 log p_k = z_k − max z − log Σ exp(z − max z) を返す。p_k が double で 0 にアンダーフローしても、
+   * 結果 k の対数確率 log p_k = z_k − max z − log Σ exp(z − max z) を返す。p_k が double で 0 にアンダーフローしても、
    * 有限の値を返す。
    *
-   * @param permutation 順列の番号 k
+   * @param permutation 結果の番号 k
    */
   public double logProbability(GrpState state, int permutation, GrpWorkspace workspace) {
     Objects.checkIndex(permutation, outputs);
@@ -110,7 +110,7 @@ public final class GrpNetwork implements GrpModel {
   }
 
   /**
-   * 絶対席ごとの Φ_i = Σ_π p(π)·u_{π(i)} を書く。
+   * 絶対席ごとの Φ を書く（{@link GrpOutcomes#phi}）。
    *
    * @param out 書き先（長さ S）
    */
@@ -119,14 +119,14 @@ public final class GrpNetwork implements GrpModel {
   }
 
   /**
-   * 半荘が続く卓の、絶対席ごとの Φ を書く。π の番号の小さい順に足す（{@code RankPermutations.phi}）。
+   * 半荘が続く卓の、絶対席ごとの Φ を書く（{@link GrpOutcomes#phi}）。
    *
    * @param out 書き先（長さ S）
    */
   public void phi(TableState table, RankUtility utility, GrpWorkspace workspace, double[] out) {
     requireOutput(out, shape.variant().seats());
     forward(table, check(workspace));
-    permutations.phi(workspace.probabilities, table.dealer(), utility, out);
+    outcomes.phi(workspace.probabilities, table, utility, out);
   }
 
   /** p を求めて作業領域に書く。 */

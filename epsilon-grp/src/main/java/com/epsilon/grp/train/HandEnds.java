@@ -98,7 +98,7 @@ public final class HandEnds {
         group[h] = (byte) Math.min(game.endedRound(k), variant.lastRound());
         phase[h] = (byte) GrpPhase.of(variant, state.round()).ordinal();
         dealer[h] = (byte) state.dealer();
-        permutation[h] = (byte) game.realizedPermutation(k);
+        permutation[h] = (byte) game.realizedOutcome(k);
         for (int seat = 0; seat < seats; seat++) {
           seatAt[state.rank(seat)] = seat;
         }

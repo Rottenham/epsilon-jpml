@@ -2,8 +2,8 @@ package com.epsilon.classic.learn;
 
 import com.epsilon.agent.learn.GrpTraining;
 import com.epsilon.grp.GrpField;
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpShape;
-import com.epsilon.grp.RankPermutations;
 import com.epsilon.grp.train.GameRecord;
 import com.epsilon.grp.train.GateCohort;
 import com.epsilon.grp.train.GrpInit;
@@ -24,7 +24,7 @@ import java.util.function.BooleanSupplier;
  * 早期終了用の検証の半荘は、半荘 ID のハッシュで決まる（全体の 1/16）。モデルの形は、隠れ層 128、期ごとの出力のヘッドなし、点数の
  * フィールドだけ。
  *
- * <p>比べる基準として、検証の行での NLL を 2 つ返す。1 つは一様分布の NLL（log S!）。もう 1 つは、学習用の行の順列の頻度だけで予測した
+ * <p>比べる基準として、検証の行での NLL を 2 つ返す。1 つは一様分布の NLL（log 結果の数）。もう 1 つは、学習用の行の結果の頻度だけで予測した
  * ときの NLL で、数が 0 の順列は 0.5 と数える（ゼロから学習するときの初めの値と同じ）。
  */
 public final class GrpPretrain {
@@ -79,7 +79,7 @@ public final class GrpPretrain {
             seed);
     GrpTrained trained =
         GrpTrainer.train(shape, null, split.train(), split.stop(), rule, threads, closing);
-    int outputs = RankPermutations.of(variant).count();
+    int outputs = GrpOutcomes.of(variant).count();
     return new Result(
         trained,
         split.train().size(),

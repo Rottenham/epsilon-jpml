@@ -4,8 +4,8 @@ import com.epsilon.mahjong.rules.Variant;
 import java.util.Set;
 
 /**
- * GrpNetwork の形。grp.json に書く。x → [Linear(hidden) → ReLU] × 2 → S! 個のロジット。フィールドが 1 つも無いとき、隠れ層の
- * 幅が 1 未満のときは IllegalArgumentException を投げる。
+ * GrpNetwork の形。grp.json に書く。x → [Linear(hidden) → ReLU] × 2 → 終局の結果（GrpOutcomes）の数のロジット。
+ * フィールドが 1 つも無いとき、隠れ層の幅が 1 未満のときは IllegalArgumentException を投げる。
  *
  * @param fields 使うフィールド。変更できない集合にして持つ
  * @param hidden 隠れ層の幅
@@ -34,8 +34,8 @@ public record GrpShape(Variant variant, Set<GrpField> fields, int hidden, boolea
     return phaseHeads ? GrpPhase.values().length : 1;
   }
 
-  /** 出力の数 S!。 */
+  /** 出力の数（終局の結果の数。{@link GrpOutcomes}）。 */
   public int outputs() {
-    return RankPermutations.of(variant).count();
+    return GrpOutcomes.of(variant).count();
   }
 }

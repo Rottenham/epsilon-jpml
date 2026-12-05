@@ -24,5 +24,6 @@ public sealed interface PrismCommand extends Command<PrismSettings>
         SwitchGrp,
         GrpTrust,
         GrpSigma,
+        GrpFit,
         PlayTenhou,
         PlayRiichi {}

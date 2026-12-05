@@ -1,7 +1,12 @@
 package com.epsilon.agent.eval;
 
+import com.epsilon.agent.settings.Key;
+import com.epsilon.agent.settings.Presence;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -56,6 +61,9 @@ public record DuelResult(
    * @param meanRank 平均の着順（1 始まり）
    * @param meanUtility 平均の効用
    * @param shares 着順ごとの割合（席の数だけ）
+   * @param yaku 和了のうち、その役を含む和了の割合（{@link PlayStats#yakuShares}。役を数える前の jar が書いた結果には無い）
+   * @param phases 和了の巡目の段階ごとの和了率・平均の翻と点（{@link PlayStats#phases}。yaku と同じく古い結果には無い）
+   * @param style 安い・高い和了の割合、高い手への放銃率、流局の聴牌率（{@link PlayStats#style}。古い結果には無い）
    */
   public record SlotValue(
       String label,
@@ -63,10 +71,34 @@ public record DuelResult(
       double rankError,
       double meanUtility,
       double utilityError,
-      List<Double> shares) {
+      List<Double> shares,
+      @Key(doc = "和了のうち、その役を含む和了の割合", presence = Presence.ABSENT)
+          Map<String, Double> yaku,
+      @Key(doc = "和了の巡目の段階ごとの和了率・平均の翻と点", presence = Presence.ABSENT)
+          Map<String, Double> phases,
+      @Key(doc = "安い・高い和了の割合、高い手への放銃率、流局の聴牌率", presence = Presence.ABSENT)
+          Map<String, Double> style) {
 
     public SlotValue {
       shares = List.copyOf(shares);
+      yaku = ordered(yaku);
+      phases = ordered(phases);
+      style = ordered(style);
+    }
+
+    private static Map<String, Double> ordered(Map<String, Double> values) {
+      return values == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(values));
+    }
+
+    /** 和了の内訳を持たない値。 */
+    public SlotValue(
+        String label,
+        double meanRank,
+        double rankError,
+        double meanUtility,
+        double utilityError,
+        List<Double> shares) {
+      this(label, meanRank, rankError, meanUtility, utilityError, shares, null, null, null);
     }
   }
 

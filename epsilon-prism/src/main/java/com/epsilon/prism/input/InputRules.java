@@ -17,7 +17,7 @@ public enum InputRules {
 
   public static InputRules of(Variant variant) {
     return switch (variant) {
-      case TENHOU_4P -> FOUR_PLAYER;
+      case TENHOU_4P, JPML_4P -> FOUR_PLAYER;
       case TENHOU_3P -> THREE_PLAYER;
     };
   }

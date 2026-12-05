@@ -16,16 +16,20 @@ import com.epsilon.mahjong.engine.RoundEnd;
 import com.epsilon.mahjong.engine.SeatView;
 import com.epsilon.mahjong.rules.EndKind;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
+import com.epsilon.mahjong.score.ScoringYaku;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.LongAdder;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
 /**
- * 対局の集計のテスト。候補の局の数・和了率・放銃率・立直した局の割合と、スロットごとの点の増減、鳴ける場面・鳴いた回数、立直できる場面・
+ * 対局の集計のテスト。候補の局の数・和了率・放銃率・立直した局の割合・和了の役の割合・高い手への放銃率・流局の聴牌率・大きい失点・一人ノーテン・親に鳴かれた打牌と、スロットごとの点の増減、鳴ける場面・鳴いた回数、立直できる場面・
  * 立直した回数は、観測のフックで数え直した値と一致する。
  */
 public class PlayStatsTest {
@@ -52,10 +56,30 @@ public class PlayStatsTest {
     final LongAdder hands = new LongAdder(),
         wins = new LongAdder(),
         dealIns = new LongAdder(),
-        riichi = new LongAdder();
+        riichi = new LongAdder(),
+        highDealIns = new LongAdder(),
+        draws = new LongAdder(),
+        drawTenpai = new LongAdder(),
+        losses2100 = new LongAdder(),
+        soleNotens = new LongAdder(),
+        dealerFeeds = new LongAdder();
 
     /** 添字は [スロット × 数の種類の数 ＋ 数の種類]。 */
     final AtomicLongArray columns = new AtomicLongArray(2 * Column.COUNT);
+
+    /** スロットごとの和了の数と、役ごとにその役を含む和了の数（添字は [スロット × 役の数 ＋ 役]）。 */
+    final AtomicLongArray slotWins = new AtomicLongArray(2);
+
+    final AtomicLongArray yaku = new AtomicLongArray(2 * ScoringYaku.values().length);
+
+    Map<String, Double> yakuShares(int slot) {
+      Map<String, Double> shares = new LinkedHashMap<>();
+      for (ScoringYaku each : ScoringYaku.values()) {
+        long count = yaku.get(slot * ScoringYaku.values().length + each.ordinal());
+        if (count > 0) shares.put(each.name(), count / (double) slotWins.get(slot));
+      }
+      return shares;
+    }
 
     long count(int slot, Column column) {
       return columns.get(slot * Column.COUNT + column.ordinal());
@@ -80,6 +104,11 @@ public class PlayStatsTest {
         canRiichi |= type == Action.Type.RIICHI_DAHAI;
       }
       Action.Type chosen = Action.of(decisions.legal(slot, choice)).type();
+      boolean call =
+          chosen == Action.Type.CHI || chosen == Action.Type.PON || chosen == Action.Type.DAIMINKAN;
+      if (call
+          && seat == view.dealer()
+          && view.last().seat() == Math.floorMod(game.wall(), 4)) dealerFeeds.increment();
       if (canCall) {
         add(game, seat, Column.CALL_CHANCES, 1);
         if (chosen == Action.Type.CHI || chosen == Action.Type.PON)
@@ -99,9 +128,27 @@ public class PlayStatsTest {
       if (full.seat(seat).riichi(seat) != RiichiState.NONE) riichi.increment();
       RoundOutcome outcome = end.outcome();
       if (outcome.kind() == EndKind.TSUMO || outcome.kind() == EndKind.RON)
+        for (int i = 0; i < outcome.winnerCount(); i++) {
+          int slot = outcome.winner(i) == seat ? 0 : 1;
+          if (slot == 0) wins.increment();
+          slotWins.incrementAndGet(slot);
+          for (ScoringYaku each : ScoringYaku.values())
+            if (end.score(i).has(each))
+              yaku.incrementAndGet(slot * ScoringYaku.values().length + each.ordinal());
+        }
+      if (outcome.kind() == EndKind.RON && outcome.loser() == seat) {
+        dealIns.increment();
+        boolean high = false;
         for (int i = 0; i < outcome.winnerCount(); i++)
-          if (outcome.winner(i) == seat) wins.increment();
-      if (outcome.kind() == EndKind.RON && outcome.loser() == seat) dealIns.increment();
+          high |= ScoreMath.ron(end.score(i).base(), false) >= 5_200;
+        if (high) highDealIns.increment();
+      }
+      if (outcome.kind() == EndKind.EXHAUSTIVE) {
+        draws.increment();
+        if ((outcome.tenpaiMask() & 1 << seat) != 0) drawTenpai.increment();
+        else if (Integer.bitCount(outcome.tenpaiMask()) == 3) soleNotens.increment();
+      }
+      if (end.delta(seat) <= -2_100) losses2100.increment();
     }
   }
 
@@ -161,6 +208,34 @@ public class PlayStatsTest {
     Assert.assertEquals(candidate.dealIn(), recount.dealIns.sum() / (double) hands, 1e-12);
     Assert.assertEquals(candidate.riichi(), recount.riichi.sum() / (double) hands, 1e-12);
     Assert.assertTrue(recount.riichi.sum() > 0, "no riichi hand");
+    for (int slot = 0; slot < 2; slot++)
+      Assert.assertEquals(stats.yakuShares(slot), recount.yakuShares(slot), "slot " + slot);
+    Assert.assertFalse(stats.yakuShares(1).isEmpty(), "no yaku counted");
+    Map<String, Double> style = stats.style(0);
+    Assert.assertEquals(style.get("highDealInRate"), recount.highDealIns.sum() / (double) hands, 1e-12);
+    Assert.assertEquals(
+        style.get("drawTenpaiRate"),
+        recount.drawTenpai.sum() / (double) Math.max(1, recount.draws.sum()),
+        1e-12);
+    Assert.assertEquals(style.get("loss2100Rate"), recount.losses2100.sum() / (double) hands, 1e-12);
+    Assert.assertEquals(style.get("soleNotenRate"), recount.soleNotens.sum() / (double) hands, 1e-12);
+    Assert.assertEquals(style.get("dealerFeedRate"), recount.dealerFeeds.sum() / (double) hands, 1e-12);
+    Assert.assertTrue(style.get("loss1400Rate") >= style.get("loss2100Rate"), style.toString());
+    Assert.assertTrue(recount.losses2100.sum() > 0, "no loss of 2100 or more");
+    for (int slot = 0; slot < 2; slot++)
+      Assert.assertTrue(
+          stats.style(slot).get("cheapWinShare") + stats.style(slot).get("highWinShare") <= 1 + 1e-12,
+          stats.style(slot).toString());
+    for (int slot = 0; slot < 2; slot++) {
+      Map<String, Double> phases = stats.phases(slot);
+      double winRate = 0;
+      for (String phase : new String[] {"early", "mid", "late"}) {
+        winRate += phases.get(phase + "WinRate");
+        if (phases.get(phase + "WinRate") > 0)
+          Assert.assertTrue(phases.get(phase + "Han") >= 1, phase + " " + phases);
+      }
+      Assert.assertEquals(winRate, stats.rates(slot).win(), 1e-12, "slot " + slot);
+    }
     StringBuilder line = new StringBuilder();
     stats.appendTo(line);
     String[] written = line.substring(1).split("\t");

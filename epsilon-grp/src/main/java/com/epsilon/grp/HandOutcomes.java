@@ -35,7 +35,7 @@ public final class HandOutcomes {
   private final int seats;
   private final int mainCount;
 
-  /** 途中流局を RoundOutcome に書き込むときの種類（そのルールにある最初の種類）。どの種類でも点の動きと局の進み方は同じ。 */
+  /** 途中流局を RoundOutcome に書き込むときの種類（そのルールにある最初の種類、無ければ null）。どの種類でも点の動きと局の進み方は同じ。 */
   private final AbortiveDraw abortive;
 
   /** 終わり方ごとの区分、和了者、2 人目の和了者、放銃者、聴牌した席のビット。 */
@@ -99,7 +99,7 @@ public final class HandOutcomes {
         }
       }
     }
-    for (int loser = 0; loser < seats; loser++) {
+    for (int loser = 0; loser < seats && OutcomeSection.DOUBLE_RON.count(variant) > 0; loser++) {
       for (int first = 0; first < seats; first++) {
         for (int second = first + 1; second < seats; second++) {
           if (first != loser && second != loser) {
@@ -111,7 +111,9 @@ public final class HandOutcomes {
     for (int mask = 0; mask < 1 << seats; mask++) {
       main = put(main, OutcomeSection.DRAW, NONE, NONE, NONE, mask);
     }
-    main = put(main, OutcomeSection.ABORTIVE, NONE, NONE, NONE, 0);
+    if (abortive != null) {
+      main = put(main, OutcomeSection.ABORTIVE, NONE, NONE, NONE, 0);
+    }
     int expected = 0;
     for (OutcomeSection section : OutcomeSection.values()) {
       for (int index = 0; index < section.count(variant); index++) {
@@ -368,7 +370,7 @@ public final class HandOutcomes {
         return draw;
       }
     }
-    throw new IllegalStateException(variant + " has no abortive draw");
+    return null;
   }
 
   private static Map<Variant, HandOutcomes> tables() {

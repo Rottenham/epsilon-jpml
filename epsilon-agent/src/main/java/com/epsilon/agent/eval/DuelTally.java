@@ -1,6 +1,7 @@
 package com.epsilon.agent.eval;
 
 import com.epsilon.mahjong.rules.Placement;
+import com.epsilon.mahjong.rules.RankUtility;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -44,7 +45,10 @@ final class DuelTally {
   private final int[][] slotOfSeat, seatsOfSlot;
 
   private final String[] seatSlots;
-  private final double[] utilityOfPlace;
+  private final RankUtility finalUtility;
+
+  /** 半荘ごとの、席ごとの効用（作業領域）。 */
+  private final double[] seatUtility;
   private final PairScore pair;
   private final WallMean rank = new WallMean(), utility = new WallMean();
 
@@ -79,10 +83,8 @@ final class DuelTally {
       }
     }
     seatSlots = seatSlots(slotOfSeat);
-    utilityOfPlace = new double[seats];
-    for (int place = 0; place < seats; place++) {
-      utilityOfPlace[place] = arena.utility().value(arena.variant(), place);
-    }
+    finalUtility = arena.utility();
+    seatUtility = new double[seats];
     pair = new PairScore(arena);
     splitRank = means(splits);
     splitUtility = means(splits);
@@ -200,11 +202,12 @@ final class DuelTally {
       int[] slots = slotOfSeat[placement];
       Arrays.fill(gameRank, 0);
       Arrays.fill(gameUtility, 0);
+      finalUtility.finalValues(arena.variant(), scores[game], seatUtility);
       for (int seat = 0; seat < seats; seat++) {
         int place = Placement.rank(scores[game], seat);
         int slot = slots[seat];
         gameRank[slot] += place + 1;
-        gameUtility[slot] += utilityOfPlace[place];
+        gameUtility[slot] += seatUtility[seat];
         shares[slot][place] += 1.0 / seatsOfSlot[placement][slot] / perWall;
       }
       for (int slot = 0; slot < wallRank.length; slot++) {
@@ -257,12 +260,13 @@ final class DuelTally {
       line.append(wall).append('\t').append(placement).append('\t').append(seatSlots[placement]);
       double candidateRank = 0;
       double candidateUtility = 0;
+      finalUtility.finalValues(arena.variant(), scores[game], seatUtility);
       for (int seat = 0; seat < seats; seat++) {
         line.append('\t').append(scores[game][seat]);
         if (slots[seat] == 0) {
           int place = Placement.rank(scores[game], seat);
           candidateRank += place + 1;
-          candidateUtility += utilityOfPlace[place];
+          candidateUtility += seatUtility[seat];
         }
       }
       int candidates = seatsOfSlot[placement][0];
@@ -389,7 +393,10 @@ final class DuelTally {
               slotRank[slot].error(),
               slotUtility[slot].mean(),
               slotUtility[slot].error(),
-              placeShares));
+              placeShares,
+              stats.yakuShares(slot),
+              stats.phases(slot),
+              stats.style(slot)));
     }
     return new DuelResult(
         walls,

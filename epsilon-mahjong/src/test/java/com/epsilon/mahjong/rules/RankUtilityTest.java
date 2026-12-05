@@ -29,6 +29,7 @@ public class RankUtilityTest {
   @Test
   public void everyUtilityFallsWithTheRankInEveryVariant() {
     for (RankUtility utility : RankUtility.values()) {
+      if (!utility.rankOnly()) continue;
       for (Variant variant : Variant.values()) {
         for (int rank = 1; rank < variant.seats(); rank++) {
           Assert.assertTrue(

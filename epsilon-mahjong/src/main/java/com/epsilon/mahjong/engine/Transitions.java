@@ -1,6 +1,7 @@
 package com.epsilon.mahjong.engine;
 
 import com.epsilon.mahjong.action.Action;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.AbortiveDraw;
 import com.epsilon.mahjong.rules.RoundOutcome;
 import com.epsilon.mahjong.rules.TableState;
@@ -8,6 +9,10 @@ import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
 import com.epsilon.mahjong.score.WinScore;
 import com.epsilon.mahjong.shape.HandShape;
+import com.epsilon.mahjong.tile.TileSet;
+import com.epsilon.mahjong.tile.Tiles;
+import java.util.Arrays;
+import java.util.SplittableRandom;
 
 /**
  * エンジンが 1 局を進める遷移。局を配り、選ばれた手を行って、次の判断の時点か局末まで進める。牌山・偶然のイベント・他家の応答・
@@ -148,6 +153,117 @@ final class Transitions {
    */
   void reshuffleUnseen(long seed, RuleWorkspace ws) {
     wall.reshuffleUnseen(seed, chance);
+    rescoreRiichiWins(ws);
+  }
+
+  /**
+   * 1 席から見えない牌（牌山のまだ読んでいない牌と、他家の純手牌）を、その席が知っていることに矛盾しないように並べ直す。判断する席が
+   * {@code observer} だけの判断の時点でだけ呼ぶ。他家の純手牌の枚数、公開の牌（河・面子・表示牌）、見逃しの印は変えない。
+   *
+   * <p>立直していない他家の純手牌と牌山は、見えない牌を一様に配り直す。立直した他家の手は一様に配ると聴牌がほぼ崩れるので、元の手から
+   * 始めて、見えない牌との 1 枚の入れ替えを {@code riichiSwaps} 回試す Metropolis の連鎖で並べ直す。入れ替えは、聴牌のままで、待ちが
+   * 自分の河に無く、見逃しの印が無ければ立直の後に通った牌にも無いときだけ受け入れる。提案が対称なので、連鎖はこの条件を満たす手の上で
+   * 一様になる。入れ替えは見えない牌の上の置換なので、牌山の全ての位置（配牌とツモの位置も）と偶然のイベントのツモの牌にも同じ置換を
+   * 掛け、初めからその牌だったのと同じ局面にする。
+   *
+   * @return 立直した席の手で受け入れた入れ替えの数
+   */
+  int resampleHidden(int observer, long seed, int riichiSwaps, RuleWorkspace ws) {
+    for (int slot = 0; slot < decisions.size(); slot++) {
+      if (decisions.seat(slot) != observer) {
+        throw new IllegalStateException(
+            "Seat " + decisions.seat(slot) + " also decides; resample only for the deciding seat");
+      }
+    }
+    TileSet set = state.variant().tiles();
+    int[] pool = new int[set.size()];
+    int[] segment = new int[seats + 1];
+    int size = 0;
+    for (int seat = 0; seat < seats; seat++) {
+      segment[seat] = size;
+      for (int index = 0; seat != observer && index < set.size(); index++) {
+        if (hands[seat].holds(set.physicalId(index))) {
+          pool[size++] = set.physicalId(index);
+        }
+      }
+    }
+    int wallStart = size;
+    segment[seats] = size;
+    for (int index = 0; index < set.size(); index++) {
+      if (chance.hidden(set.physicalId(index))) {
+        pool[size++] = set.physicalId(index);
+      }
+    }
+    int[] before = Arrays.copyOf(pool, size);
+    int[] free = new int[size];
+    int freeCount = 0;
+    for (int at = 0, owner = 0; at < size; at++) {
+      while (owner < seats && at >= segment[owner + 1]) {
+        owner++;
+      }
+      if (owner == seats || state.riichi(owner) == RiichiState.NONE) {
+        free[freeCount++] = at;
+      }
+    }
+    SplittableRandom random = new SplittableRandom(seed);
+    for (int i = freeCount - 1; i > 0; i--) {
+      swap(pool, free[i], free[random.nextInt(i + 1)]);
+    }
+    int accepted = 0;
+    HandShape current = new HandShape();
+    HandShape probe = ws.probe();
+    for (int seat = 0; seat < seats; seat++) {
+      int handSize = segment[seat + 1] - segment[seat];
+      if (state.riichi(seat) == RiichiState.NONE || handSize == 0 || freeCount == 0) {
+        continue;
+      }
+      current.copyFrom(hands[seat].shape());
+      long forbidden =
+          state.riverKinds(seat) | (hands[seat].missedRon() ? 0 : state.riichiSafe(seat));
+      for (int proposal = 0; proposal < riichiSwaps; proposal++) {
+        int out = segment[seat] + random.nextInt(handSize);
+        int in = free[random.nextInt(freeCount)];
+        probe.copyFrom(current);
+        probe.remove(Tiles.kind(pool[out]));
+        probe.add(Tiles.kind(pool[in]));
+        long waits = ws.analyzer().waits(probe);
+        if (waits != 0 && (waits & forbidden) == 0) {
+          current.copyFrom(probe);
+          swap(pool, out, in);
+          accepted++;
+        }
+      }
+    }
+    for (int seat = 0; seat < seats; seat++) {
+      for (int at = segment[seat]; at < segment[seat + 1]; at++) {
+        hands[seat].take(before[at]);
+      }
+      for (int at = segment[seat]; at < segment[seat + 1]; at++) {
+        hands[seat].add(pool[at]);
+      }
+    }
+    int[] replacement = new int[Tiles.PHYSICAL_IDS];
+    Arrays.fill(replacement, Wall.UNKNOWN);
+    for (int at = 0; at < size; at++) {
+      replacement[before[at]] = pool[at];
+    }
+    wall.remap(replacement);
+    chance.remap(replacement);
+    for (int at = 0; at < size; at++) {
+      chance.setHidden(pool[at], at >= wallStart);
+    }
+    rescoreRiichiWins(ws);
+    return accepted;
+  }
+
+  private static void swap(int[] values, int i, int j) {
+    int value = values[i];
+    values[i] = values[j];
+    values[j] = value;
+  }
+
+  /** 判断が持つ立直の和了の点を、いまの牌山の裏ドラで求め直す。 */
+  private void rescoreRiichiWins(RuleWorkspace ws) {
     for (int slot = 0; slot < decisions.size(); slot++) {
       int seat = decisions.seat(slot);
       if (decisions.hasWin(slot) && state.riichi(seat) != RiichiState.NONE) {
@@ -328,7 +444,9 @@ final class Transitions {
   private Boundary ankan(int seat, int kind, RuleWorkspace ws) {
     steps.ankan(seat, kind);
     revealPending();
-    revealIndicator();
+    if (state.variant().has(RuleFlag.KAN_DORA)) {
+      revealIndicator();
+    }
     return rinshan(seat, ws);
   }
 
@@ -369,7 +487,7 @@ final class Transitions {
       case PASS -> {
         state.clearIppatsu();
         revealPending();
-        if (state.last().kind() == TurnEvent.Kind.KAN) {
+        if (state.last().kind() == TurnEvent.Kind.KAN && state.variant().has(RuleFlag.KAN_DORA)) {
           state.deferDora();
         }
         yield rinshan(state.last().seat(), ws);
@@ -419,7 +537,7 @@ final class Transitions {
       if (WinLegality.tenpai(hands[seat])) {
         tenpai |= 1 << seat;
       }
-      if (WinLegality.nagashi(events, seat)) {
+      if (state.variant().has(RuleFlag.NAGASHI_MANGAN) && WinLegality.nagashi(events, seat)) {
         nagashi |= 1 << seat;
       }
     }
@@ -489,9 +607,9 @@ final class Transitions {
     chance.appendIndicator(tile);
   }
 
-  /** 立直の和了で局を終えるときに、めくった表示牌ごとに、対応する裏ドラ表示牌を偶然のイベントに足す。 */
+  /** 立直の和了で局を終えるときに、めくった表示牌ごとに、対応する裏ドラ表示牌を偶然のイベントに足す。裏ドラの無いルールではめくらない。 */
   private void revealUra() {
-    for (int index = 0; index < state.dora().count(); index++) {
+    for (int index = 0; state.variant().has(RuleFlag.URA_DORA) && index < state.dora().count(); index++) {
       chance.appendUra(wall.ura(index));
     }
   }

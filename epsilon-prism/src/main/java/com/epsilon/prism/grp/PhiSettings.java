@@ -177,9 +177,16 @@ public sealed interface PhiSettings {
     }
   }
 
-  /** 局末の点数のなめらかな関数で表す固定の Φ。 */
+  /**
+   * 局末の点数のなめらかな関数で表す固定の Φ。
+   *
+   * @param records 収集の主経路の半荘を grp/records に、局の始まりの卓と結果を grp/counts に記録するか（GRP や σ を学ぶためのデータ）
+   */
   @Case("SCORE_SMOOTH")
-  record ScoreSmooth() implements PhiSettings {
+  record ScoreSmooth(
+      @Key(doc = "主経路の半荘と局の結果を grp/records・grp/counts に記録するか", value = "false")
+          boolean records)
+      implements PhiSettings {
 
     @Override
     public PhiSource source() {

@@ -55,8 +55,12 @@ public final class PrismNetwork extends AbstractBlock {
   private static final Gson JSON = new Gson();
 
   /** model.json の中身。 */
+  /**
+   * model.json の中身。variant は、入力のフィンガープリントが同じルールが複数あるとき（天鳳と連盟の四人打ち）に、ルールの順で最初でない
+   * ルールのときだけ書く。書いていなければ、フィンガープリントが合うルールのうち順で最初のもの。
+   */
   private record Metadata(
-      String architecture, String inputSchema, String headSchema, JsonObject shape) {}
+      String architecture, String inputSchema, String headSchema, JsonObject shape, String variant) {}
 
   /**
    * model.json の形。型ごとの FFN を持たない形では typed を書かない。
@@ -434,6 +438,8 @@ public final class PrismNetwork extends AbstractBlock {
    * @throws IOException 書けないとき、または書く先が既にあるとき
    */
   public void save(Path directory) throws IOException {
+    InputFormat first = matchingFormat(shape, format.fingerprint(), null);
+    boolean firstMatch = first == null || first == format;
     CheckpointFiles.write(
         directory,
         this,
@@ -441,7 +447,20 @@ public final class PrismNetwork extends AbstractBlock {
             shape.architecture().id(),
             format.fingerprint(),
             TargetSchema.of(format.variant()).fingerprint(),
-            SavedShape.json(shape)));
+            SavedShape.json(shape),
+            firstMatch ? null : format.variant().name()));
+  }
+
+  /** 入力のフィンガープリントが合う、classpath のルールの形式を返す。ルールを指定しなければルールの順で最初のもの。無ければ null。 */
+  private static InputFormat matchingFormat(PrismShape shape, String fingerprint, String variant) {
+    for (PrismVariant module : PrismVariant.all()) {
+      InputFormat candidate = shape.inputFormat(module.input());
+      if (candidate.fingerprint().equals(fingerprint)
+          && (variant == null || module.variant().name().equals(variant))) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   /**
@@ -485,13 +504,7 @@ public final class PrismNetwork extends AbstractBlock {
     } catch (RuntimeException e) {
       throw new IOException("Not a readable PRISM model: " + directory + ": " + e.getMessage(), e);
     }
-    InputFormat format = null;
-    for (PrismVariant module : PrismVariant.all()) {
-      InputFormat candidate = shape.inputFormat(module.input());
-      if (candidate.fingerprint().equals(metadata.inputSchema())) {
-        format = candidate;
-      }
-    }
+    InputFormat format = matchingFormat(shape, metadata.inputSchema(), metadata.variant());
     if (format == null) {
       throw new IOException("PRISM input schema mismatch " + directory);
     }

@@ -6,17 +6,12 @@ import com.epsilon.agent.app.Outcome;
 import com.epsilon.agent.app.Span;
 import com.epsilon.agent.settings.Key;
 import com.epsilon.agent.settings.Presence;
-import com.epsilon.agent.settings.SettingsException;
 import com.epsilon.grp.ScoreSmooth;
-import com.epsilon.grp.train.GameCohort;
-import com.epsilon.grp.train.GameRecordCodec;
 import com.epsilon.grp.train.SmoothSigma;
 import com.epsilon.mahjong.rules.Variant;
-import com.epsilon.prism.grp.GrpFiles;
 import com.epsilon.prism.settings.PrismSettings;
 import java.io.PrintStream;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
@@ -53,40 +48,13 @@ public record GrpSigma(
   @Override
   public Outcome run(Context<PrismSettings> context) throws Exception {
     context.requireNoLayers();
-    GrpFiles files = new GrpFiles(run);
-    Span span = cohorts == null ? null : Span.of("cohorts", cohorts);
-    List<Integer> chosen = new ArrayList<>();
-    for (int cohort : files.recordedCohorts()) {
-      if (files.recorded(cohort)
-          && (span == null || (cohort >= span.first() && cohort <= span.last()))) {
-        chosen.add(cohort);
-      }
-    }
-    if (chosen.isEmpty()) {
-      String where = span == null ? "" : " in " + span;
-      throw new SettingsException(
-          List.of("The run " + run + " has no sealed cohort with game records" + where));
-    }
-    Variant variant = null;
-    SmoothSigma.Builder builder = null;
-    long games = 0;
-    for (int cohort : chosen) {
-      GameCohort recorded = GameRecordCodec.read(files.records(cohort));
-      if (builder == null) {
-        variant = recorded.variant();
-        builder = SmoothSigma.builder(variant);
-      } else if (recorded.variant() != variant) {
-        throw new IllegalStateException(
-            "Variant mismatch: expected "
-                + variant
-                + " but found "
-                + recorded.variant()
-                + " in "
-                + files.records(cohort));
-      }
-      builder.add(recorded.games());
-      games += recorded.games().size();
-    }
+    RecordedGames recorded =
+        RecordedGames.read(run, "cohorts", cohorts == null ? null : Span.of("cohorts", cohorts));
+    Variant variant = recorded.variant();
+    List<Integer> chosen = recorded.cohorts();
+    long games = recorded.games().size();
+    SmoothSigma.Builder builder = SmoothSigma.builder(variant);
+    builder.add(recorded.games());
     SmoothSigma sigma = builder.build();
     PrintStream out = context.out();
     for (SmoothSigma.Round round : sigma.rounds()) {

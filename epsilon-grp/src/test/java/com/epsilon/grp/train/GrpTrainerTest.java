@@ -65,7 +65,7 @@ public class GrpTrainerTest {
     RowBatch batch = new RowBatch(shape, 64);
     for (GameRecord game : TrainFixtures.simulated(Variant.TENHOU_4P, 20, 0, 3)) {
       for (int handEnd = 0; handEnd < game.handEnds().size() && !batch.full(); handEnd++) {
-        batch.add(game.handEnds().get(handEnd), game.realizedPermutation(handEnd), 1f);
+        batch.add(game.handEnds().get(handEnd), game.realizedOutcome(handEnd), 1f);
       }
     }
     try (GrpGraph graph = GrpGraph.of(shape, GrpFixtures.network(shape, 7, 0.3).weights())) {
@@ -106,7 +106,7 @@ public class GrpTrainerTest {
           break outer;
         }
         GrpState state = game.handEnds().get(handEnd);
-        int permutation = game.realizedPermutation(handEnd);
+        int permutation = game.realizedOutcome(handEnd);
         batch.add(state, permutation, weight);
         expected -= weight * network.logProbability(state, permutation, workspace);
         weight = weight == 0.25f ? 1f : 0.25f;
@@ -129,7 +129,7 @@ public class GrpTrainerTest {
     for (GameRecord game : TrainFixtures.simulated(Variant.TENHOU_4P, 12, 0, 41)) {
       for (int handEnd = 0; handEnd < game.handEnds().size() && !batch.full(); handEnd++) {
         float weight = handEnd % 2 == 0 ? 1f : 0.25f;
-        batch.add(game.handEnds().get(handEnd), game.realizedPermutation(handEnd), weight);
+        batch.add(game.handEnds().get(handEnd), game.realizedOutcome(handEnd), weight);
       }
     }
     Assert.assertTrue(batch.full());

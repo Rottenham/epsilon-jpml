@@ -1,5 +1,7 @@
 package com.epsilon.grp;
 
+import com.epsilon.mahjong.rules.AbortiveDraw;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import java.util.function.ToIntFunction;
 
@@ -17,11 +19,13 @@ public enum OutcomeSection {
    * ダブロン。(放銃者, 2 人の和了者) ごとに分ける。放銃者の順に並べ、同じ放銃者の中では放銃者以外の 2 席の組を辞書順に
    * 並べる。2 人の打点は独立に決まる。
    */
-  DOUBLE_RON(variant -> variant.seats() * Seats.pairs(variant.seats() - 1)),
+  DOUBLE_RON(
+      variant ->
+          variant.has(RuleFlag.MULTIPLE_RON) ? variant.seats() * Seats.pairs(variant.seats() - 1) : 0),
   /** 荒牌。聴牌した席のビット（相対席）ごとに分ける。 */
   DRAW(variant -> 1 << variant.seats()),
-  /** 途中流局。どの種類でも点の動きと局の進み方は同じ（四人打ちの三家和もここに入る）。 */
-  ABORTIVE(variant -> 1);
+  /** 途中流局。どの種類でも点の動きと局の進み方は同じ（四人打ちの三家和もここに入る）。途中流局の無いルールでは 0。 */
+  ABORTIVE(variant -> abortsAny(variant) ? 1 : 0);
 
   private final ToIntFunction<Variant> count;
 
@@ -32,6 +36,18 @@ public enum OutcomeSection {
   /** この区分の終わり方の数を返す。 */
   public int count(Variant variant) {
     return count.applyAsInt(variant);
+  }
+
+  private static final AbortiveDraw[] ABORTIVE_DRAWS = AbortiveDraw.values();
+
+  /** そのルールに途中流局があるか。数えるたびに呼ばれるので、メモリを確保しない。 */
+  private static boolean abortsAny(Variant variant) {
+    for (AbortiveDraw draw : ABORTIVE_DRAWS) {
+      if (variant.aborts(draw)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** 終わり方の数（全ての区分の和）を返す。 */

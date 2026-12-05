@@ -86,11 +86,11 @@ public final class InputFormat {
   }
 
   /**
-   * 配布済みの四人打ちモデル（v714・v760）と同じフィンガープリントを作る。計算には牌の並び・動かせる色・効用の値を含めず、
-   * {@link #MOVED} の型名には {@code InputSchema} の入れ子型としての名前を使う。
+   * 四人打ちの入力規則（天鳳と連盟）では、配布済みの四人打ちモデル（v714・v760）と同じフィンガープリントを作る。計算には牌の並び・
+   * 動かせる色・効用の値を含めず、{@link #MOVED} の型名には {@code InputSchema} の入れ子型としての名前を使う。
    * ほかのルールでは全項目を使う。
    */
-  private static final Variant LEGACY_DIGEST = Variant.TENHOU_4P;
+  private static final InputRules LEGACY_DIGEST = InputRules.FOUR_PLAYER;
 
   /** {@link #LEGACY_DIGEST} のフィンガープリントで、{@code InputSchema$型名} の形で書く型。 */
   private static final Set<Class<?>> MOVED =
@@ -192,8 +192,9 @@ public final class InputFormat {
     return variant;
   }
 
+  /** 学習で最大にする終局の効用。入力の効用の特徴（{@link InputSchema#UTILITY}）は全てのルールで天鳳の値のまま。 */
   public RankUtility utility() {
-    return UTILITY;
+    return variant == Variant.JPML_4P ? RankUtility.JPML : UTILITY;
   }
 
   public String fingerprint() {
@@ -343,7 +344,7 @@ public final class InputFormat {
         .with(name(PassGrade.class), grades)
         .with(SchemaDigest.name(KeyBlock.class), blocks);
     StringBuilder utility = new StringBuilder(UTILITY.name());
-    if (variant != LEGACY_DIGEST) {
+    if (rules != LEGACY_DIGEST) {
       StringBuilder tiles = new StringBuilder();
       TileTokens tokens = tileTokens();
       for (int t = 0; t < tokens.count(); t++) tiles.append(tokens.kind(t)).append(',');
@@ -362,7 +363,7 @@ public final class InputFormat {
 
   /** 配布形式の記述で使う型名を返す。 */
   private String name(Class<?> type) {
-    return variant == LEGACY_DIGEST && MOVED.contains(type)
+    return rules == LEGACY_DIGEST && MOVED.contains(type)
         ? "InputSchema$" + type.getSimpleName()
         : SchemaDigest.name(type);
   }

@@ -58,6 +58,7 @@ public class GruSinkhornTest {
       TableState table = new TableState(variant);
       double[] phi = new double[variant.seats()];
       for (RankUtility utility : RankUtility.values()) {
+        if (!utility.rankOnly()) continue;
         double lowest = utility.value(variant, variant.seats() - 1);
         double highest = utility.value(variant, 0);
         double sum = 0;

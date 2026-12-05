@@ -23,7 +23,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * 終盤のキャッシュは全てのスレッドで共有するので、ほかのスレッドが数え上げた卓にも当たる。終盤のキャッシュは Phi ごとに持つので、q のネットワーク・
  * 葉のネットワーク・打ち切りの値・効用のどれかが違う Φ を返すことはない。キーに収まらない卓は、キャッシュを通さずに求める。Φ は卓と、印の
  * もとになる履歴だけで決まる。そのため、スレッド・キャッシュ・呼び出しの順に依らず、ビット単位で同じになる。終局の卓では項目を使わず、順位の
- * 効用 u をそのまま返す（厳密な値）。表を重ねないときは、丸めの差を除いて Σ_i Φ_i = Σ_r u_r が成り立つ。
+ * 効用 u をそのまま返す（厳密な値）。表を重ねないときは、丸めの差を除いて Σ_i Φ_i = Σ_r u_r が成り立つ。点で決まる効用
+ * （{@link RankUtility#JPML}）は点数だけの項目でだけ使える。
  */
 public final class Phi {
 
@@ -195,6 +196,10 @@ public final class Phi {
     this.finalRound = finalRound;
     this.lateSlots = lateSlots;
     this.cacheSizes = Objects.requireNonNull(cacheSizes, "cacheSizes");
+    boolean outcomesHoldScores = kind == Kind.NETWORK && GrpOutcomes.of(variant).floating();
+    if (!utility.rankOnly() && !kind.scoreOnly() && !outcomesHoldScores) {
+      throw new IllegalArgumentException(utility + " needs final scores, which " + kind + " does not model");
+    }
     lateCache = finalRound == null ? null : new SharedPhiCache(lateSlots, variant.seats());
     sharedCache = model == null ? null : new SharedPhiCache(cacheSizes.shared(), variant.seats());
   }
@@ -390,10 +395,10 @@ public final class Phi {
     Local local = locals.get();
     switch (kind) {
       case NETWORK -> {
-        RankPermutations table = RankPermutations.of(variant);
+        GrpOutcomes outcomes = GrpOutcomes.of(variant);
         ((GrpNetwork) model).permutations(state, local.network, local.probabilities);
-        table.phi(local.probabilities, state.dealer(), utility, phiOut);
-        table.marginals(local.probabilities, state.dealer(), marginalsOut);
+        outcomes.phi(local.probabilities, state, utility, phiOut);
+        outcomes.marginals(local.probabilities, state.dealer(), marginalsOut);
       }
       case GRU -> {
         stamp(history);
@@ -401,10 +406,7 @@ public final class Phi {
         overlay(history, state.round(), local.gru.marginals, phiOut);
         System.arraycopy(local.gru.marginals, 0, marginalsOut, 0, marginalsOut.length);
       }
-      case SCORE_RANK, SCORE_SMOOTH -> {
-        scoreMarginals(state, marginalsOut);
-        GruSinkhorn.expectedUtilities(variant, marginalsOut, utility, phiOut);
-      }
+      case SCORE_RANK, SCORE_SMOOTH -> scoreValues(state, marginalsOut, phiOut);
       case LATE -> {
         RankPermutations table = RankPermutations.of(variant);
         if (FinalRound.covers(state)) {
@@ -423,9 +425,7 @@ public final class Phi {
     Local local = locals.get();
     local.counts.requests++;
     if (table.gameOver()) {
-      for (int seat = 0; seat < out.length; seat++) {
-        out[seat] = utility.value(variant, table.rank(seat));
-      }
+      utility.finalValues(table, out);
       return;
     }
     long stamp = stamp(history);
@@ -446,10 +446,7 @@ public final class Phi {
         ((GruSinkhorn) model).forward(history, table, local.gru);
         overlay(history, table.round(), local.gru.marginals, out);
       }
-      case SCORE_RANK, SCORE_SMOOTH -> {
-        scoreMarginals(GrpState.of(table), local.marginals);
-        GruSinkhorn.expectedUtilities(variant, local.marginals, utility, out);
-      }
+      case SCORE_RANK, SCORE_SMOOTH -> scoreValues(GrpState.of(table), local.marginals, out);
     }
     local.counts.nanos += System.nanoTime() - started;
     remember(stamp, key, local.cache, out);
@@ -478,10 +475,7 @@ public final class Phi {
         ((GruSinkhorn) model).forward(history, state, local.gru);
         overlay(history, state.round(), local.gru.marginals, out);
       }
-      case SCORE_RANK, SCORE_SMOOTH -> {
-        scoreMarginals(state, local.marginals);
-        GruSinkhorn.expectedUtilities(variant, local.marginals, utility, out);
-      }
+      case SCORE_RANK, SCORE_SMOOTH -> scoreValues(state, local.marginals, out);
     }
     local.counts.nanos += System.nanoTime() - started;
     remember(stamp, key, local.cache, out);
@@ -622,7 +616,21 @@ public final class Phi {
     }
   }
 
-  /** 点数だけの項目の周辺確率を書く。 */
+  /**
+   * 点数だけの項目の周辺確率と Φ を書く。点で決まる効用（{@link RankUtility#rankOnly} が false）では、点数の順位は局末の点をそのまま
+   * 最終の点として効用を求め、点数のなめらかな関数は最終の点の分布で効用の期待値を求める。
+   */
+  private void scoreValues(GrpState state, double[] marginals, double[] out) {
+    scoreMarginals(state, marginals);
+    if (utility.rankOnly()) {
+      GruSinkhorn.expectedUtilities(variant, marginals, utility, out);
+    } else if (kind == Kind.SCORE_RANK) {
+      utility.finalValues(variant, state.scores(), out);
+    } else {
+      ScoreSmooth.jpmlUtilities(state, out);
+    }
+  }
+
   private void scoreMarginals(GrpState state, double[] marginals) {
     if (kind == Kind.SCORE_RANK) {
       int seats = variant.seats();
@@ -659,13 +667,14 @@ public final class Phi {
   private Local local() {
     int seats = variant.seats();
     int permutations = RankPermutations.of(variant).count();
+    int outcomes = GrpOutcomes.of(variant).count();
     PhiCache cache = new PhiCache(cacheSizes.thread(), seats);
     Counts counts = new Counts();
     Local local =
         switch (kind) {
           case NETWORK ->
               new Local(
-                  cache, networkWorkspace(), null, new double[permutations], null, null, counts);
+                  cache, networkWorkspace(), null, new double[outcomes], null, null, counts);
           case GRU ->
               new Local(
                   cache, null, GruWorkspace.of((GruSinkhorn) model), null, null, null, counts);

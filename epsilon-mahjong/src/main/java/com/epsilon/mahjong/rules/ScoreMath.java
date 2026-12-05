@@ -7,8 +7,11 @@ package com.epsilon.mahjong.rules;
 public final class ScoreMath {
 
   /** 満貫以上の点数の区分。翻の多い順に並び、それぞれその区分になる最小の翻を持つ。13 翻以上は数え役満。 */
+  /** 数え役満になる最小の翻。数え役満の無いルール（{@link RuleFlag#KAZOE_YAKUMAN}）では、この翻以上も三倍満。 */
+  public static final int KAZOE_HAN = 13;
+
   private enum Limit {
-    KAZOE(13, BaseClass.YAKUMAN),
+    KAZOE(KAZOE_HAN, BaseClass.YAKUMAN),
     SANBAIMAN(11, BaseClass.SANBAIMAN),
     BAIMAN(8, BaseClass.BAIMAN),
     HANEMAN(6, BaseClass.HANEMAN),
