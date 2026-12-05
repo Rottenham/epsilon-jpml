@@ -78,7 +78,7 @@ public record TrustGames(
       }
       double sum = 0;
       for (int j = first; j < last; j++) {
-        double u = ends.utilities[ends.finalRank[j]];
+        double u = ends.realized[j];
         double ofCandidate = u - candidate.phi[j];
         double ofUsed = u - used.phi[j];
         sum += ofCandidate * ofCandidate - ofUsed * ofUsed;

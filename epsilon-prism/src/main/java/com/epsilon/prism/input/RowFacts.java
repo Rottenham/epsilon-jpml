@@ -37,8 +37,8 @@ final class RowFacts {
   final TransitionHands hands = new TransitionHands();
   final ShapeAnalysis shapes;
   final WaitScoring waits;
-  private final WaitProjection projection = new WaitProjection(InputSchema.UTILITY);
-  final WinFacts wins = new WinFacts(InputSchema.UTILITY);
+  private final WaitProjection projection;
+  final WinFacts wins;
   private int[] tokenOf;
   int[] physicalOf;
   boolean thirteen;
@@ -65,6 +65,8 @@ final class RowFacts {
 
   RowFacts(InputFormat schema) {
     variant = schema.variant();
+    projection = new WaitProjection(schema.utility());
+    wins = new WinFacts(schema.utility());
     seatCount = variant.seats();
     firstSeat = schema.block(InputSchema.KeyBlock.SEAT).firstKey();
     firstTile = schema.block(InputSchema.KeyBlock.TILE).firstKey();

@@ -19,6 +19,7 @@ import com.epsilon.mahjong.engine.RoundEnd;
 import com.epsilon.mahjong.engine.RuleWorkspace;
 import com.epsilon.mahjong.engine.SeatView;
 import com.epsilon.mahjong.engine.TurnEvent;
+import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.RoundOutcome;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.TableState;
@@ -174,7 +175,9 @@ public class DerivationTest {
     private final ShapeAnalysis shapes = new ShapeAnalysis(variant);
     private final WaitScoring waits = new WaitScoring(variant);
     private final ScoreLadder ladder = new ScoreLadder(variant);
-    private final WinFacts wins = new WinFacts(InputSchema.UTILITY);
+    private final RankUtility utility = InputFormat.of(variant).utility();
+    private final WinFacts wins = new WinFacts(utility);
+    private final double[] finals = new double[seats];
     private final ShapeAnalyzer analyzer = new ShapeAnalyzer(variant);
     private final HandScorer scorer = new HandScorer();
     private final WinScore score = new WinScore();
@@ -588,8 +591,9 @@ public class DerivationTest {
       assertEquals(wins.ends(), ends, where);
       assertEquals(wins.renchan(), !ends && read.dealer() == 0, where);
       assertEquals(wins.rank(), rank, where);
-      float utility = ends ? (float) InputSchema.UTILITY.value(variant, rank) : 0f;
-      assertEquals(wins.utility(), utility, where);
+      if (ends) utility.finalValues(next, finals);
+      float expected = ends ? (float) finals[observer] : 0f;
+      assertEquals(wins.utility(), expected, where);
       winChecks++;
       tsumoChecks += read.action(action).type() == Action.Type.TSUMO_AGARI ? 1 : 0;
     }

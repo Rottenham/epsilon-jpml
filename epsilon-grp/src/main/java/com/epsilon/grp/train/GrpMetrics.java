@@ -128,7 +128,7 @@ public final class GrpMetrics {
           int finished = ends.finalRank[j];
           int gap = ends.gap[j];
           double phi = values.phi[j];
-          double u = ends.utilities[finished];
+          double u = ends.realized[j];
           double residual = u - phi;
           int base = j * seats;
           squares += residual * residual;
@@ -207,7 +207,7 @@ public final class GrpMetrics {
         }
         for (int seat = 0; seat < seats; seat++) {
           int j = h * seats + seat;
-          double u = ends.utilities[ends.finalRank[j]];
+          double u = ends.realized[j];
           groupFits.score(ends.group[h], values.phi[j], u);
           phaseFits.score(ends.phase[h], values.phi[j], u);
         }
@@ -257,7 +257,7 @@ public final class GrpMetrics {
     requireValues(ends, values);
     double squares = 0;
     for (int j = 0; j < values.phi.length; j++) {
-      double residual = ends.utilities[ends.finalRank[j]] - values.phi[j];
+      double residual = ends.realized[j] - values.phi[j];
       squares += residual * residual;
     }
     return squares / ends.seatHands();
@@ -285,7 +285,7 @@ public final class GrpMetrics {
           continue;
         }
         for (int j = h * seats; j < (h + 1) * seats; j++) {
-          double u = ends.utilities[ends.finalRank[j]];
+          double u = ends.realized[j];
           double ofCandidate = u - candidate.phi[j];
           double ofReference = u - reference.phi[j];
           cluster.add(0, ofCandidate * ofCandidate - ofReference * ofReference);
@@ -337,7 +337,7 @@ public final class GrpMetrics {
         for (int seat = 0; seat < ends.seats; seat++) {
           int j = h * ends.seats + seat;
           if (filter.test(ends.group[h], ends.rank[j], ends.gap[j])) {
-            cluster.add(0, ends.utilities[ends.finalRank[j]] - values.phi[j]);
+            cluster.add(0, ends.realized[j] - values.phi[j]);
           }
         }
       }

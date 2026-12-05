@@ -48,8 +48,8 @@ public final class HandEnds {
   final int[] gap;
   final byte[] finalRank;
 
-  /** 順位ごとの効用 u。 */
-  final double[] utilities;
+  /** 実際の最終の効用（{@link RankUtility#finalValues}。順位で決まる効用では最終順位の効用）。配列の位置は h × S ＋ 席。 */
+  final double[] realized;
 
   /** 選んで作った列なら、選ぶ前の元の列。半荘から作った列では null。 */
   final HandEnds origin;
@@ -82,17 +82,17 @@ public final class HandEnds {
     rank = new byte[handEnds * seats];
     gap = new int[handEnds * seats];
     finalRank = new byte[handEnds * seats];
-    utilities = new double[seats];
-    for (int place = 0; place < seats; place++) {
-      utilities[place] = utility.value(variant, place);
-    }
+    realized = new double[handEnds * seats];
+    double[] finals = new double[seats];
     int[] seatAt = new int[seats];
     int h = 0;
     for (int g = 0; g < games.size(); g++) {
       GameRecord game = games.get(g);
       gameIds[g] = game.gameId();
       firstHand[g] = h;
+      utility.finalValues(variant, game.finalScores(), finals);
       for (int k = 0; k < game.handEnds().size(); k++, h++) {
+        System.arraycopy(finals, 0, realized, h * seats, seats);
         GrpState state = game.handEnds().get(k);
         states[h] = state;
         group[h] = (byte) Math.min(game.endedRound(k), variant.lastRound());
@@ -127,8 +127,8 @@ public final class HandEnds {
     utility = origin.utility;
     seats = origin.seats;
     groups = origin.groups;
-    utilities = origin.utilities;
     int handEnds = chosen.length;
+    realized = new double[handEnds * seats];
     states = new GrpState[handEnds];
     group = new byte[handEnds];
     phase = new byte[handEnds];
@@ -153,6 +153,7 @@ public final class HandEnds {
         System.arraycopy(origin.rank, h * seats, rank, index * seats, seats);
         System.arraycopy(origin.gap, h * seats, gap, index * seats, seats);
         System.arraycopy(origin.finalRank, h * seats, finalRank, index * seats, seats);
+        System.arraycopy(origin.realized, h * seats, realized, index * seats, seats);
         index++;
       }
       if (index > start) {
@@ -278,13 +279,13 @@ public final class HandEnds {
   }
 
   public double utility(int handEnd, int seat) {
-    return utilities[finalRank[handEnd * seats + seat]];
+    return realized[handEnd * seats + seat];
   }
 
   /** 効用の最小値（最大値は {@link #highestUtility}）。 */
   double lowestUtility() {
     double lowest = Double.POSITIVE_INFINITY;
-    for (double value : utilities) {
+    for (double value : realized) {
       lowest = Math.min(lowest, value);
     }
     return lowest;
@@ -292,7 +293,7 @@ public final class HandEnds {
 
   double highestUtility() {
     double highest = Double.NEGATIVE_INFINITY;
-    for (double value : utilities) {
+    for (double value : realized) {
       highest = Math.max(highest, value);
     }
     return highest;

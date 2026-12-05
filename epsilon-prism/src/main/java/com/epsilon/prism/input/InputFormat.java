@@ -192,7 +192,10 @@ public final class InputFormat {
     return variant;
   }
 
-  /** 学習で最大にする終局の効用。入力の効用の特徴（{@link InputSchema#UTILITY}）は全てのルールで天鳳の値のまま。 */
+  /**
+   * 学習で最大にする終局の効用。入力の効用の特徴（和了やツモで半荘が終わるときの効用）もこの効用で求める。指紋に書く効用の名前は
+   * 天鳳の重みを読めるよう {@link InputSchema#UTILITY} のまま。
+   */
   public RankUtility utility() {
     return variant == Variant.JPML_4P ? RankUtility.JPML : UTILITY;
   }

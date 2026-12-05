@@ -5,6 +5,7 @@ import com.epsilon.agent.facts.WaitScores.Method;
 import com.epsilon.agent.facts.WaitScores.WinningTile;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.mahjong.rules.DealerOutcome;
+import com.epsilon.mahjong.rules.JpmlScore;
 import com.epsilon.mahjong.rules.Placement;
 import com.epsilon.mahjong.rules.Progression;
 import com.epsilon.mahjong.rules.RankUtility;
@@ -22,7 +23,8 @@ import java.util.Arrays;
  * 見えていない枚数で、ロンはどの席から出ても同じ重みにする。点の移動は、{@link Settlement} の払い（本場を含み、包はなし。三人打ちは
  * ツモ損）に、場の供託（立直の遷移なら立直棒を 1 本足す）を和了者の分として足したもの。終局かどうかは、精算の後の点で
  * {@link Progression#finishes} が決める。順位はその点で {@link Placement} が決め（同点は起家に近い席が上）、効用には作るときに渡した
- * ものを使う。
+ * ものを使う。点で決まる効用（{@link RankUtility#JPML}）では、自分の (最終の点 − 30000) の和と、浮いた人の数 × 順位ごとの和了の数を
+ * 整数で足し、最後に {@link JpmlScore} の素点と順位点に直す（同点で順位点を分け合うことは表さない）。
  *
  * <p>得点は、判断の時点から和了の後までの自分の点の変化（本場・供託を含む）。立直の遷移では立直棒の 1000 点を払って供託が 1 本増え、和了で
  * それを取り戻すので、立直棒は差し引きで消える。役のない和了と、振聴でロンできないと決まった遷移のロンは数えない。数える和了がなければ、
@@ -60,6 +62,12 @@ public final class WaitProjection {
   private int[] after = new int[0];
   private int[] ranks = new int[0];
   private long[] endsByRank = new long[0];
+
+  /** 点で決まる効用で、浮いた人の数 × S ＋ 順位ごとの、終局する和了の重みの和。 */
+  private long[] endsByFloating = new long[0];
+
+  /** 点で決まる効用で、終局する和了の重み × (最終の自分の点 − {@link JpmlScore#TARGET}) の和。 */
+  private long endRaw;
   private int observer;
   private int dealerAbsolute;
   private boolean dealer;
@@ -91,6 +99,7 @@ public final class WaitProjection {
       after = new int[seats];
       ranks = new int[seats];
       endsByRank = new long[seats];
+      endsByFloating = new long[(seats + 1) * seats];
     }
     observer = o.observer();
     dealer = o.dealer() == 0;
@@ -142,6 +151,8 @@ public final class WaitProjection {
     weight = 0;
     points = 0;
     Arrays.fill(endsByRank, 0L);
+    Arrays.fill(endsByFloating, 0L);
+    endRaw = 0;
     long unseenRed = tiles.unseenRed();
     for (int wait = 0, count = waits.waits(); wait < count; wait++) {
       int tile = waits.waitTile(wait);
@@ -187,6 +198,14 @@ public final class WaitProjection {
     if (finished) {
       Placement.ranks(after, ranks);
       endsByRank[ranks[observer]] += copies;
+      if (!utility.rankOnly()) {
+        int floating = 0;
+        for (int score : after) {
+          floating += score >= JpmlScore.TARGET ? 1 : 0;
+        }
+        endsByFloating[floating * seats + ranks[observer]] += copies;
+        endRaw += (long) copies * (after[observer] - JpmlScore.TARGET);
+      }
     }
   }
 
@@ -198,7 +217,16 @@ public final class WaitProjection {
     double utility = 0;
     for (int rank = 0; rank < seats; rank++) {
       ends += endsByRank[rank];
-      utility += endsByRank[rank] * this.utility.value(variant, rank);
+      if (this.utility.rankOnly()) {
+        utility += endsByRank[rank] * this.utility.value(variant, rank);
+      }
+    }
+    if (!this.utility.rankOnly()) {
+      long rankPoints = 0;
+      for (int index = 0; index < endsByFloating.length; index++) {
+        rankPoints += endsByFloating[index] * JpmlScore.rankPoints(index / seats, index % seats);
+      }
+      utility = (endRaw / 1000.0 + rankPoints) / JpmlScore.POINTS_PER_UTILITY;
     }
     values[endsField.ordinal()] = (float) ((double) ends / weight);
     values[utilityField.ordinal()] = (float) (utility / weight);
