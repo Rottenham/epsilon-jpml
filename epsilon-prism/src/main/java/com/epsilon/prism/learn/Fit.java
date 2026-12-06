@@ -366,6 +366,7 @@ public final class Fit {
                 + plan.learner().agariOrder());
       }
       int batchSize = plan.learner().batchSize();
+      long unanchored = feed.unanchoredRows();
       double sum = 0;
       double first = Double.NaN;
       double last = Double.NaN;
@@ -417,6 +418,13 @@ public final class Fit {
         stages[FitResult.Stage.PACK.ordinal()] = feed.seconds();
         System.arraycopy(learned, 0, stages, FitResult.Stage.TRANSFER.ordinal(), learned.length);
         clipped = learner.clippedSteps();
+        unanchored = feed.unanchoredRows() - unanchored;
+        if (unanchored > 0) {
+          LOG.warn(
+              "fit taught {} thinned rows on their measured actions only: reweighting the"
+                  + " unmeasured actions needs the anchor scores, and this teacher has none",
+              unanchored);
+        }
         if (lanes > 1) {
           LOG.info(
               "fit {} of {} steps packed into a piece count that is not a multiple of {} lanes;"

@@ -27,6 +27,7 @@ import com.epsilon.mahjong.shape.ShapeAnalyzer;
 import com.epsilon.mahjong.tile.Tiles;
 import com.epsilon.mahjong.util.SeedMixer;
 import com.epsilon.prism.auxiliary.OutcomeCodec;
+import com.epsilon.prism.core.Allocation;
 import com.epsilon.prism.core.CrnSeeds;
 import com.epsilon.prism.core.TwinDiscard;
 import com.epsilon.prism.learn.CohortStore;
@@ -53,6 +54,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -68,7 +70,10 @@ import org.slf4j.LoggerFactory;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
-/** 収集した行が、実行の順・同時に進める半荘の数・ワーカーの数に依らず、行の種類（MAIN・ROLLIN・ROOT）ごとの形を守ることを確かめる。 */
+/**
+ * 収集した行が、実行の順・同時に進める半荘の数・ワーカーの数に依らず、行の種類（MAIN・ROLLIN・ROOT）ごとの形を守ることを確かめる。
+ * 分岐の配り方が、ラベル行の測る手だけを減らすことも確かめる。
+ */
 public class CollectorTest {
   private static final Logger log = LoggerFactory.getLogger(CollectorTest.class);
 
@@ -355,6 +360,183 @@ public class CollectorTest {
     long total = 0;
     for (long count : counts) total += count;
     return total;
+  }
+
+  /** 行のキー（行の種類・半荘・根の判断・判断）。同じ収集の中で 1 行に決まる。 */
+  private static String key(Row row) {
+    return row.source() + ":" + row.gameId() + ":" + row.rootDecisionId() + ":" + row.decisionId();
+  }
+
+  /** {@code first} 以上の番号で、続く 4 半荘にホールドアウトの半荘がちょうど 1 つある最初の番号。 */
+  private static long firstWithOneHoldout(double holdoutFraction) {
+    for (long first = 100; ; first++) {
+      int holdout = 0;
+      for (long id = first; id < first + 4; id++)
+        if (CrnSeeds.unit(CrnSeeds.derive(SEED, CrnSeeds.Domain.HOLDOUT, id)) < holdoutFraction)
+          holdout++;
+      if (holdout == 1) return first;
+    }
+  }
+
+  /**
+   * 分岐の配り方を確かめる。全ての合法手を測る打牌のクラスで、s の上位 3 組と打った手を必ず測り、残りの組を確率 0.25 で測る。
+   *
+   * <ul>
+   *   <li>配り方が OFF の行は、残りを確率 1 で測る収集（APPLY）の行と、フレームまで同じ。
+   *   <li>残りを確率 0.25 で測る収集（APPLY）は、同じキーの行を同じ数だけ書く。根の記録、確約のクラスのラベル行、ホールドアウトの半荘の
+   *       行は OFF とフレームまで同じ。打牌のクラスの学習の半荘のラベル行（主経路も写しの中も）は、測る手だけが減る。測った手の値・帳簿・
+   *       局末の記録は OFF と同じビットで、行は必ず測る手と確率を持つ。
+   *   <li>必ず測る手は、s の上位 3 組（組の代表の s で比べる）と打った手の組。残りの組は、経路の乱数のキー・判断 ID・組の代表の位置の
+   *       乱数が 0.25 未満のときだけ測る。
+   *   <li>作らなかった分岐の数は、OFF との分岐の数の差と同じ。
+   *   <li>行は実行の順に依らない。
+   * </ul>
+   */
+  @Test(timeOut = 900_000)
+  public void allocationThinsOnlyTheMeasuredActions() {
+    Sampling full =
+        TestSampling.grouped(0.25, 0.2, 0.2, 0.2, 0.15, 1.0, 6, true, 0.3, 0.02, 0.1, 0.1, 0.5, 2);
+    double rest = 0.25;
+    long iterationSeed = SEED * 3;
+    long first = firstWithOneHoldout(full.holdoutFraction());
+    Collected off =
+        collectGames(full, LEDGER, iterationSeed, first, 4, FLOOR, new HashedScorePolicy(), 2, 4);
+    Collected every =
+        collectGames(
+            TestSampling.allocated(full, 3, 1.0),
+            LEDGER,
+            iterationSeed,
+            first,
+            4,
+            FLOOR,
+            new HashedScorePolicy(),
+            2,
+            4);
+    Sampling thinning = TestSampling.allocated(full, 3, rest);
+    Collected applied =
+        collectGames(
+            thinning, LEDGER, iterationSeed, first, 4, FLOOR, new HashedScorePolicy(), 2, 4);
+    Collected again =
+        collectGames(
+            thinning, LEDGER, iterationSeed, first, 4, FLOOR, new HashedScorePolicy(), 4, 2);
+    Assert.assertEquals(encoded(every.rows()), encoded(off.rows()), "APPLY rows at rest 1");
+    Assert.assertEquals(encoded(again.rows()), encoded(applied.rows()), "scheduling");
+
+    Map<String, Row> base = new HashMap<>();
+    for (Row row : off.rows()) Assert.assertNull(base.put(key(row), row), key(row));
+    var codec = new RowCodec(LedgerColumn.COUNT, TENHOU_4P);
+    Observation o = new Observation(TENHOU_4P);
+    long thinned = 0, holdoutLabels = 0, rollin = 0, dropped = 0;
+    for (Row row : applied.rows()) {
+      Row whole = base.remove(key(row));
+      Assert.assertNotNull(whole, key(row));
+      boolean ruled =
+          row.source().label()
+              && !row.decisionClass().commitment()
+              && row.purpose() == Row.Purpose.TRAIN;
+      if (!ruled) {
+        Assert.assertTrue(Arrays.equals(codec.encode(row), codec.encode(whole)), key(row));
+        Assert.assertFalse(row.thinned(), key(row));
+        if (row.source().label() && !row.decisionClass().commitment()) holdoutLabels++;
+        continue;
+      }
+      thinned++;
+      if (row.source() == Row.Source.ROLLIN) rollin++;
+      Assert.assertTrue(row.thinned(), key(row));
+      Assert.assertFalse(whole.thinned(), key(row));
+      Assert.assertEquals(row.propensity(), (float) rest, key(row));
+      Assert.assertEquals(row.played(), whole.played(), key(row));
+      Assert.assertTrue(Arrays.equals(row.prior(), whole.prior()), key(row));
+      Assert.assertTrue(Arrays.equals(row.observation(), whole.observation()), key(row));
+      o.bind(row.observation(), 0);
+      Assert.assertEquals(o.wins(), 0, key(row));
+      int n = row.actions();
+      // 方策の s は手の番号と席のハッシュ。組の順位は、組の代表の s で決まる
+      float[] scores = new float[n];
+      for (int a = 0; a < n; a++)
+        scores[a] = (float) CrnSeeds.unit(SeedMixer.mix64(o.action(a).code() * 31L + o.observer()));
+      long coinKey =
+          row.source() == Row.Source.MAIN
+              ? CrnSeeds.mainKey(iterationSeed, row.gameId())
+              : CrnSeeds.copyKey(iterationSeed, row.gameId(), row.rootDecisionId());
+      boolean[] always = new boolean[n], measured = new boolean[n];
+      for (int a = 0; a < n; a++) {
+        if (o.representative(a) != a) continue;
+        int above = 0;
+        for (int b = 0; b < n; b++) {
+          if (o.representative(b) != b || b == a) continue;
+          if (scores[b] > scores[a]
+              || (scores[b] == scores[a]
+                  && (row.prior()[b] > row.prior()[a]
+                      || (row.prior()[b] == row.prior()[a] && b < a)))) above++;
+        }
+        always[a] = above < 3 || o.representative(row.played()) == a;
+        measured[a] = always[a] || Allocation.coin(coinKey, row.decisionId(), a) < rest;
+      }
+      boolean[] seenAlways = new boolean[n], seenMeasured = new boolean[n];
+      for (int a = 0; a < n; a++) {
+        String where = key(row) + " action " + a;
+        if (!row.measured(a)) {
+          Assert.assertFalse(row.always(a), where);
+          if (whole.measured(a)) dropped++;
+          continue;
+        }
+        // 測った手は、全ての手を測った行でも測っていて、値・帳簿・局末の記録が同じ
+        Assert.assertTrue(whole.measured(a), where);
+        Assert.assertEquals(
+            Float.floatToRawIntBits(row.values()[a]),
+            Float.floatToRawIntBits(whole.values()[a]),
+            where);
+        for (int f = 0; f < LedgerColumn.COUNT; f++)
+          Assert.assertEquals(
+              Float.floatToRawIntBits(row.ledger(a, f)),
+              Float.floatToRawIntBits(whole.ledger(a, f)),
+              where);
+        for (int w = 0; w < OutcomeCodec.WORDS; w++)
+          Assert.assertEquals(
+              row.outcomes()[a * OutcomeCodec.WORDS + w],
+              whole.outcomes()[a * OutcomeCodec.WORDS + w],
+              where);
+        int group = o.representative(a);
+        Assert.assertFalse(seenMeasured[group], where);
+        seenMeasured[group] = true;
+        seenAlways[group] = row.always(a);
+      }
+      Assert.assertTrue(row.always(row.played()), key(row));
+      for (int a = 0; a < n; a++) {
+        if (o.representative(a) != a) continue;
+        Assert.assertEquals(seenAlways[a], always[a], key(row) + " always group " + a);
+        Assert.assertEquals(seenMeasured[a], measured[a], key(row) + " measured group " + a);
+      }
+    }
+    Assert.assertTrue(base.isEmpty(), base.size() + " rows are missing");
+    Assert.assertTrue(thinned > 100, "thinned " + thinned);
+    Assert.assertTrue(rollin > 0, "thinned rows inside copies " + rollin);
+    Assert.assertTrue(holdoutLabels > 0, "holdout labels " + holdoutLabels);
+    Assert.assertTrue(dropped > thinned, "dropped " + dropped);
+
+    CollectionMetrics.Snapshot offCounts = off.result().counts();
+    CollectionMetrics.Snapshot appliedCounts = applied.result().counts();
+    Assert.assertEquals(sum(offCounts.allocation().rows()), 0);
+    Assert.assertEquals(sum(every.result().counts().allocation().rows()), 0);
+    Assert.assertEquals(sum(appliedCounts.allocation().rows()), thinned);
+    Assert.assertEquals(sum(appliedCounts.allocation().skipped()), dropped);
+    long spared = sum(appliedCounts.allocation().sparedForks());
+    Assert.assertTrue(spared > 0);
+    Assert.assertEquals(offCounts.forks() - appliedCounts.forks(), spared);
+    long sampled = sum(appliedCounts.allocation().sampled());
+    double error = Math.sqrt(rest * (1 - rest) / (sampled + dropped));
+    Assert.assertEquals(sampled / (double) (sampled + dropped), rest, 5 * error);
+    Assert.assertTrue(applied.result().summary().contains(" allocated="));
+    Assert.assertFalse(off.result().summary().contains(" allocated="));
+    log.info(
+        "ALLOCATION rows {} (rollin {}), forks {} -> {}, fork decisions {} -> {}",
+        thinned,
+        rollin,
+        offCounts.forks(),
+        appliedCounts.forks(),
+        offCounts.forkDecisions(),
+        appliedCounts.forkDecisions());
   }
 
   @Test(timeOut = 300_000)

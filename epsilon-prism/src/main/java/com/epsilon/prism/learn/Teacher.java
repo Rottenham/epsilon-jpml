@@ -1,5 +1,6 @@
 package com.epsilon.prism.learn;
 
+import com.epsilon.agent.observe.Observation;
 import com.epsilon.prism.core.AgariOrder;
 import com.epsilon.prism.core.DecisionClass;
 import com.epsilon.prism.luck.LedgerCorrection;
@@ -18,6 +19,10 @@ import java.util.function.IntFunction;
  *
  * <p>アンカーの s は、学習の前に全ての行の分を計算してホストに置く（{@link AnchorScores}）。符号化のスレッドが行のストアの番号で引いて
  * 混ぜるので、学習のレーンはアンカーを持たない。
+ *
+ * <p>残りの手を確率で測ったラベル行（{@link Row#thinned}）では、候補の全ての手に教師を入れる（{@link #reweighted}）。確率で測った手は
+ * 打った手との差を確率で割り戻し、測らなかった手には打った手の差を入れるので、損失の勾配の期待値は全ての手を測った行と同じになる。
+ * 割り戻しはアンカーの s を基準にするので、アンカーの無い教師では測った手だけに教師を入れる。
  *
  * @param correction 運の精算の補正（null なら生の Y を使う）
  * @param anchor 学習に使う全ての行のアンカーの s（null ならアンカーなし）
@@ -100,20 +105,27 @@ public record Teacher(
    *
    * @param row 行
    * @param id 行のストアの番号（アンカーの s を引くのに使う）
+   * @param o 行の O（同値な打牌の組を読む。残りの手を確率で測った行で使い、ほかは null でよい）
    * @return 合法手ごとの教師（測らない手は NaN）
    * @throws IllegalArgumentException アンカーの s にこの行がないとき、または手の数が行と違うとき
    * @throws IllegalStateException {@link AgariOrder.Mode#CERTIFIED} で証明結果なしに呼ばれたとき
    */
-  float[] values(Row row, int id) {
+  float[] values(Row row, int id, Observation o) {
     if (agariOrder == AgariOrder.Mode.CERTIFIED) {
       throw new IllegalStateException("Certified agari order requires a row certification");
     }
     float[] raw = row.values();
     LedgerCorrection selected = cohortCorrection == null ? correction : cohortCorrection.apply(id);
     float[] values = selected == null ? raw : selected.values(row);
+    if (row.thinned()) return thinned(row, id, o, values);
     if (!anchored()) return values;
     return anchored(
         values, anchor.scores(id), anchorWeight, values == raw ? new float[raw.length] : values);
+  }
+
+  /** {@link #values(Row, int, Observation)} で、O を読まない行の教師を返す。 */
+  float[] values(Row row, int id) {
+    return values(row, id, (Observation) null);
   }
 
   /**
@@ -123,18 +135,24 @@ public record Teacher(
    *
    * @param row 行
    * @param id 行のストアの番号（アンカーの s を引くのに使う）
+   * @param o 行の O（{@link #values(Row, int, Observation)} と同じ）
    * @param certification その行の和了の証明結果（null は証明辺なしと同じ）
    * @return 合法手ごとの教師（測らない手は NaN）
-   * @throws IllegalArgumentException アンカーの s にこの行がないとき、または手の数が行と違うとき
+   * @throws IllegalArgumentException アンカーの s にこの行がないとき、手の数が行と違うとき、または証明辺のある行が残りの手を確率で
+   *     測った行のとき
    */
-  public float[] values(Row row, int id, AgariOrder.Certification certification) {
+  public float[] values(Row row, int id, Observation o, AgariOrder.Certification certification) {
     float[] raw = row.values();
     LedgerCorrection selected = cohortCorrection == null ? correction : cohortCorrection.apply(id);
     float[] values = selected == null ? raw : selected.values(row);
     if (agariOrder == AgariOrder.Mode.LEGACY || certification == null || !certification.hasEdge()) {
+      if (row.thinned()) return thinned(row, id, o, values);
       if (!anchored()) return values;
       return anchored(
           values, anchor.scores(id), anchorWeight, values == raw ? new float[raw.length] : values);
+    }
+    if (row.thinned()) {
+      throw new IllegalArgumentException("A row with a certified win measures every candidate");
     }
     int winAction = certification.action();
     if (!Float.isNaN(raw[winAction])
@@ -159,6 +177,35 @@ public record Teacher(
       AgariOrder.project(values, winAction, certification.top());
     }
     return values;
+  }
+
+  /** {@link #values(Row, int, Observation, AgariOrder.Certification)} で、O を読まない行の教師を返す。 */
+  public float[] values(Row row, int id, AgariOrder.Certification certification) {
+    return values(row, id, null, certification);
+  }
+
+  /**
+   * 残りの手を確率で測った行の教師を返す。アンカーの s があれば候補の全ての手に教師を入れ（{@link #reweighted}）、無ければ補正した値を
+   * そのまま返す（測った手だけに教師が入る）。
+   *
+   * @param values 補正した Y
+   * @throws IllegalArgumentException アンカーの s があるのに行の O が無いとき
+   */
+  private float[] thinned(Row row, int id, Observation o, float[] values) {
+    if (anchor == null) return values;
+    if (o == null) {
+      throw new IllegalArgumentException("A thinned row needs its observation");
+    }
+    int[] representatives = new int[values.length];
+    for (int a = 0; a < values.length; a++) representatives[a] = o.representative(a);
+    return reweighted(
+        values,
+        anchor.scores(id),
+        anchorWeight,
+        row.played(),
+        row.support(),
+        row.propensity(),
+        representatives);
   }
 
   /** 学習に使う主経路の和了判断で、同じアンカーが選んだ対抗手との教師差を記録する。 */
@@ -217,6 +264,68 @@ public record Teacher(
           Float.isNaN(values[a])
               ? Float.NaN
               : (float) ((1 - weight) * values[a] + weight * anchor[a]);
+    }
+    return mixed;
+  }
+
+  /**
+   * 残りの手を確率で測った行の教師を、新しい配列に書いて返す。δ_a = s_a − Y_a、p を打った手、K′ = 1 − w として、
+   *
+   * <pre>
+   * 必ず測る手          T_a = (1 − w)·Y_a + w·s_a           （{@link #anchored} と同じ式）
+   * 確率 q で測った手    T_a = s_a − K′·[δ_p + (δ_a − δ_p)/q]
+   * 測らなかった手      T_a = s_a − K′·δ_p
+   * </pre>
+   *
+   * 測らなかった手は、同値な打牌の組ごとに代表の手 1 つに教師を入れ、組のほかの手は NaN のままにする。手を測るかは結果に依らない乱数で
+   * 決まり、測る確率が q なので、(s_a − T_a) − (s_p − T_p) の期待値は、全ての手を測ったときの K′·(δ_a − δ_p) と同じになる。
+   *
+   * @param values 合法手ごとの Y（測らない手は NaN）
+   * @param anchor 合法手ごとのアンカーの s
+   * @param weight アンカーの重み w
+   * @param played 打った手の位置
+   * @param always 必ず測る手（合法手の位置ごとのビット）
+   * @param rest 残りの手を測った確率 q
+   * @param representatives 合法手ごとの、同値な打牌の組の代表の位置
+   * @return 合法手ごとの教師
+   * @throws IllegalArgumentException アンカーの s の手の数が行と違うとき、または打った手に値が無いとき
+   */
+  static float[] reweighted(
+      float[] values,
+      float[] anchor,
+      double weight,
+      int played,
+      int always,
+      double rest,
+      int[] representatives) {
+    if (anchor.length != values.length) {
+      throw new IllegalArgumentException(
+          "Anchor scored " + anchor.length + " actions for a row of " + values.length);
+    }
+    if (Float.isNaN(values[played])) {
+      throw new IllegalArgumentException("The played action " + played + " has no value");
+    }
+    double gain = 1 - weight;
+    double playedError = (double) anchor[played] - values[played];
+    float[] mixed = new float[values.length];
+    boolean[] measured = new boolean[values.length];
+    for (int a = 0; a < values.length; a++) {
+      if (Float.isNaN(values[a])) {
+        mixed[a] = Float.NaN;
+        continue;
+      }
+      measured[representatives[a]] = true;
+      if ((always >>> a & 1) != 0) {
+        mixed[a] = (float) ((1 - weight) * values[a] + weight * anchor[a]);
+      } else {
+        double error = (double) anchor[a] - values[a];
+        mixed[a] = (float) (anchor[a] - gain * (playedError + (error - playedError) / rest));
+      }
+    }
+    for (int a = 0; a < values.length; a++) {
+      if (representatives[a] == a && !measured[a]) {
+        mixed[a] = (float) (anchor[a] - gain * playedError);
+      }
     }
     return mixed;
   }
