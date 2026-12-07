@@ -1,10 +1,21 @@
-/* PC の Sidebar: 卓の右の欄。上に AI の候補、下に解析の指標、再生の操作と悪手・不一致への移動を並べ、卓は欄の左の残りに収める。
-   指標と操作は欄の下に留め、候補の数が変わっても動かさない。候補が多ければ候補の枠の中で送る。 */
-#epsilon-review-material .em-device[data-sidebar] {
-  --em-sidebar: max(280px, calc(340px * var(--em-pc-ui-scale)));
-}
+/* Sidebar: 卓の右の欄。上に AI の候補、下に解析の指標、再生の操作と悪手・不一致への移動を並べ、卓は欄の左の残りに収める。
+   指標と操作は欄の下に留め、候補の数が変わっても動かさない。候補が多ければ候補の枠の中で送る。
+   欄の幅（--em-sidebar）は画面の大きさから決めて .em-device に書いてある。 */
 #epsilon-review-material .em-device[data-sidebar] .em-table-surface {
-  width: calc(100% - var(--em-sidebar));
+  width: calc(100% - var(--em-sidebar) - var(--em-frame-gap));
+}
+/* 画面が枠より縦に長いとき、欄の上に余る所も欄の色で埋める。 */
+#epsilon-review-material
+  .em-device[data-layout="desktop"]
+  .em-review-detail::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: -1px;
+  height: var(--em-frame-top);
+  background: inherit;
+  border-left: inherit;
 }
 #epsilon-review-material .em-device[data-layout="desktop"] .em-review-detail {
   position: absolute;
@@ -18,7 +29,7 @@
   background: #0c192a;
   border-left: 1px solid #5f819c3d;
   color: #edf3f8;
-  font-size: calc(14px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(14px * var(--em-pc-ui-scale)));
   line-height: 1.4;
 }
 #epsilon-review-material
@@ -87,6 +98,10 @@
 #epsilon-review-material .em-device[data-sidebar] .em-seat-picker {
   order: 3;
   grid-column: span 3;
+}
+/* 視点のメニューは、左隣の局のメニューと同じく操作の左の端から開く。視点のボタンから開くと、右の欄からはみ出す。 */
+#epsilon-review-material .em-device[data-sidebar] .em-seat-menu {
+  left: calc(-100% - 8px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material .em-device[data-sidebar] .em-scenario-toggle {
   order: 4;
@@ -229,7 +244,7 @@
 /* 見出しは言語によって長いので折り返し、列の幅を数字の幅に合わせる。 */
 #epsilon-review-material .em-decision-summary thead th {
   color: #9dafbf;
-  font-size: calc(12px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(12px * var(--em-pc-ui-scale)));
   line-height: 1.25;
   white-space: normal;
   vertical-align: bottom;
@@ -240,13 +255,13 @@
   white-space: normal;
   text-align: left;
   color: #c6d9e6;
-  font-size: calc(15px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(15px * var(--em-pc-ui-scale)));
 }
 #epsilon-review-material .em-decision-summary tbody th small {
   display: block;
   white-space: nowrap;
   color: #7891a7;
-  font-size: calc(12px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(12px * var(--em-pc-ui-scale)));
 }
 #epsilon-review-material .em-decision-summary td {
   color: #eff8fc;
@@ -268,7 +283,7 @@
   .em-device[data-layout="desktop"]
   .em-review-heading
   > span {
-  font-size: calc(13px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(13px * var(--em-pc-ui-scale)));
   line-height: 1.4;
 }
 #epsilon-review-material .em-device[data-layout="desktop"] .em-review-action {
@@ -278,7 +293,7 @@
   border-bottom: 1px solid #45607833;
 }
 #epsilon-review-material .em-device[data-layout="desktop"] .em-review-rank {
-  font-size: calc(14px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(14px * var(--em-pc-ui-scale)));
 }
 #epsilon-review-material .em-device[data-layout="desktop"] .em-review-value {
   font-size: calc(24px * var(--em-pc-ui-scale));
@@ -288,7 +303,7 @@
   .em-device[data-layout="desktop"]
   .em-review-value
   small {
-  font-size: calc(14px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(14px * var(--em-pc-ui-scale)));
 }
 #epsilon-review-material
   .em-device[data-layout="desktop"]
@@ -301,6 +316,40 @@
   .em-device[data-layout="desktop"]
   .em-review-action
   .em-choice-tail {
-  font-size: calc(13px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(13px * var(--em-pc-ui-scale)));
   line-height: 1.4;
+}
+/* 小さい枠: 欄の余白を詰めて候補の枠に高さを残し、再生と設定のボタンを指で押せる幅にする。 */
+#epsilon-review-material
+  .em-device[data-sidebar][data-small]
+  .em-review-candidates {
+  padding-left: calc(14px * var(--em-pc-ui-scale));
+  padding-right: calc(14px * var(--em-pc-ui-scale));
+}
+#epsilon-review-material
+  .em-device[data-sidebar][data-small]
+  .em-review-candidates
+  .em-action-heading {
+  padding: calc(10px * var(--em-pc-ui-scale)) 0
+    calc(6px * var(--em-pc-ui-scale));
+}
+#epsilon-review-material
+  .em-device[data-sidebar][data-small]
+  .em-review-candidates
+  .em-review-empty {
+  padding-top: calc(10px * var(--em-pc-ui-scale));
+}
+#epsilon-review-material .em-device[data-sidebar][data-small] .em-review-stats {
+  padding: calc(6px * var(--em-pc-ui-scale)) calc(14px * var(--em-pc-ui-scale));
+}
+#epsilon-review-material
+  .em-device[data-sidebar][data-small]
+  .em-review-controls {
+  padding: calc(10px * var(--em-pc-ui-scale)) calc(14px * var(--em-pc-ui-scale))
+    calc(12px * var(--em-pc-ui-scale));
+}
+#epsilon-review-material
+  .em-device[data-sidebar][data-small]
+  .em-review-action {
+  min-height: calc(64px * var(--em-pc-ui-scale));
 }

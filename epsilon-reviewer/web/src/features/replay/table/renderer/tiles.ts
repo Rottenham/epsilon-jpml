@@ -1,4 +1,13 @@
-import { TILE_BASE_Z, TILE_DEPTH } from "./tableMetrics.ts";
+import {
+  CENTER_CANVAS_SIZE,
+  CENTER_DISPLAY_SIZE,
+  CENTER_DISPLAY_Z,
+  DRAW_LIFT,
+  HAND_TILE_TILT,
+  RIICHI_STICK,
+  TILE_BASE_Z,
+  TILE_DEPTH,
+} from "./tableMetrics.ts";
 import { BACK, meldFace } from "../../../../components/tileAssets.ts";
 import * as THREE from "three";
 import type { PlayerState } from "@epsilon-reviewer/protocol/result";
@@ -7,9 +16,13 @@ import type { TableScene } from "./scene.ts";
 import type { TileTextures } from "./textures.ts";
 import {
   PLAYER_ROW_WIDTH,
+  RIVER_ROWS,
+  RIVER_ROW_TILES,
   concealedTileX,
   layoutPlayerRow,
   nukiTilePosition,
+  placeOpponentRow,
+  type PlacedRow,
 } from "./tileLayout.ts";
 import type { SeatSlot, TableFrame } from "./types.ts";
 import { displaySeats, SEAT_SLOTS, seatAt } from "../../model/seats.ts";
@@ -22,6 +35,11 @@ export interface TileData {
   readonly kind: "hand" | "river" | "meld" | "nuki";
   readonly baseY: number;
   readonly baseZ: number;
+}
+
+/** リーチ棒の Group に付ける userData。stick は、その棒を出した席。 */
+export interface StickData {
+  readonly stick: SeatSlot;
 }
 
 /** ツモ牌に付けるラベル（DOM の要素）と、その牌。 */
@@ -79,10 +97,13 @@ interface SeatTiles {
 
 export const tileData = (group: THREE.Object3D) => group.userData as TileData;
 
+// 中央の表示を描く canvas の 1 px の、中央の表示の座標での長さ。
+const DISPLAY_PIXEL = CENTER_DISPLAY_SIZE / CENTER_CANVAS_SIZE;
+
 // ツモ牌が届く途中の位置。自家の牌は操作バーの側へ持ち上げずに手前から入れ、他家の牌は卓の上で持ち上げてから置く。
 export function positionDrawArrival(group: THREE.Object3D, remaining: number) {
   const { foreground, baseY, baseZ } = tileData(group);
-  const offset = remaining ** 2 * 0.5;
+  const offset = remaining ** 2 * DRAW_LIFT;
   group.position.y = baseY - (foreground ? offset : 0);
   group.position.z = baseZ + (foreground ? 0 : offset);
 }
@@ -93,8 +114,9 @@ export function createTileLayer(
   scene: TableScene,
   textures: Pick<TileTextures, "get">,
   rowWidth = PLAYER_ROW_WIDTH,
+  riverRows = RIVER_ROWS,
 ) {
-  const { pieces, handGroup, materials, riverBody, tsumogiriBody } = scene;
+  const { pieces, handGroup, centerGroup, materials, tsumogiriBody } = scene;
   const { keep, mesh } = scene.resources;
   const glyphGeometry = keep(new THREE.PlaneGeometry(0.9, 1.2));
   const ringGeometry = keep(new THREE.RingGeometry(0.69, 0.72, 40));
@@ -113,6 +135,12 @@ export function createTileLayer(
       transparent: true,
       opacity: 0.6,
     }),
+  );
+  const stickDotGeometry = keep(
+    new THREE.CircleGeometry((RIICHI_STICK.dot / 2) * DISPLAY_PIXEL, 32),
+  );
+  const stickDotMaterial = keep(
+    new THREE.MeshBasicMaterial({ color: 0xd8342c }),
   );
   const contactCanvas = document.createElement("canvas");
   contactCanvas.width = 128;
@@ -138,7 +166,6 @@ export function createTileLayer(
   const seats: (SeatTiles | null)[] = [null, null, null, null];
   let drawn: { viewSeat: number; reveal: boolean; layout: Layout } | null =
     null;
-  let landscape = false;
 
   function tile(
     {
@@ -180,13 +207,7 @@ export function createTileLayer(
       depth - split,
       0.065,
       0.028,
-      tsumogiri
-        ? tsumogiriBody
-        : back
-          ? materials.back
-          : river && landscape
-            ? riverBody
-            : materials.ivory,
+      tsumogiri ? tsumogiriBody : back ? materials.back : materials.ivory,
       0,
       0,
       split - 0.008,
@@ -199,7 +220,7 @@ export function createTileLayer(
     }
     if (standing) {
       // 自家の牌は立てたまま牌面をカメラへ向け、副露を見下ろすカメラの角度と合わせる。
-      const angle = foreground ? (68 * Math.PI) / 180 : Math.PI / 2;
+      const angle = foreground ? (HAND_TILE_TILT * Math.PI) / 180 : Math.PI / 2;
       body.rotation.x = back ? -angle : angle;
       body.position.set(
         0,
@@ -228,6 +249,38 @@ export function createTileLayer(
   ) {
     parent.add(object);
     objects.push(object);
+  }
+
+  /**
+   * 立直した席のリーチ棒。牌と同じ白の、角を少し丸めた細長い板の真ん中に赤い丸の点を 1 つ付け、中央の表示の面の
+   * 上の、その席の置き場の真ん中に、表示の辺と平行に置く。中央の表示の子にするので、表示と同じ縮尺になる。
+   */
+  function riichiStick(seat: SeatSlot, objects: THREE.Object3D[]) {
+    const position = local(
+      seat,
+      (RIICHI_STICK.x + RIICHI_STICK.width / 2) * DISPLAY_PIXEL,
+      -(RIICHI_STICK.y + RIICHI_STICK.height / 2) * DISPLAY_PIXEL,
+    );
+    const group = new THREE.Group();
+    mesh(
+      RIICHI_STICK.width * DISPLAY_PIXEL,
+      RIICHI_STICK.height * DISPLAY_PIXEL,
+      RIICHI_STICK.thickness,
+      RIICHI_STICK.corner * DISPLAY_PIXEL,
+      0.02,
+      materials.ivory,
+      0,
+      0,
+      0,
+      group,
+    );
+    const dot = new THREE.Mesh(stickDotGeometry, stickDotMaterial);
+    dot.position.z = RIICHI_STICK.thickness + 0.002;
+    group.add(dot);
+    group.rotation.z = position.angle;
+    group.position.set(position.x, position.y, CENTER_DISPLAY_Z);
+    group.userData = { stick: seat } satisfies StickData;
+    place(centerGroup, group, objects);
   }
 
   function drawLabel(
@@ -264,8 +317,11 @@ export function createTileLayer(
     const hand: HandPiece[] = [];
     let annotation: DrawAnnotation | null = null;
     let arrival: THREE.Group | null = null;
-    const scale = foreground ? 1 : dimensions.opponentScale;
-    const row = layoutPlayerRow(player.melds, rowWidth);
+    // 自家の列は手牌のカメラで、対局でいちばん長い列を置く幅に置く。他家の列は卓の上の箱に置く。
+    const placed: PlacedRow = foreground
+      ? { row: layoutPlayerRow(player.melds, rowWidth), scale: 1, x: (x) => x }
+      : placeOpponentRow(player.melds, dimensions);
+    const { row, scale } = placed;
     const count = player.hand.length + (player.draw ? 1 : 0);
     for (let i = 0; i < count; i++) {
       const drawnTile = i === player.hand.length;
@@ -276,7 +332,7 @@ export function createTileLayer(
           value: concealed ? BACK : drawnTile ? player.draw! : player.hand[i]!,
           ...(foreground
             ? { x, y: 0 }
-            : local(seat, x * scale, -dimensions.opponentRadius)),
+            : local(seat, placed.x(x), -dimensions.opponentRadius)),
           seat,
           foreground,
           standing: foreground || concealed,
@@ -307,15 +363,16 @@ export function createTileLayer(
       const sideways = pendingRiichiMarker;
       pendingRiichiMarker = false;
       const i = drawnIndex++;
-      if (i % 6 === 0) sidewaysOffset = 0;
+      if (i % RIVER_ROW_TILES === 0) sidewaysOffset = 0;
       const extra = sideways ? dimensions.riverWidth / 3 : 0;
       const position = local(
         seat,
         dimensions.riverStart +
-          (i % 6) * dimensions.pitchX +
+          (i % RIVER_ROW_TILES) * dimensions.pitchX +
           sidewaysOffset +
           extra / 2,
-        -dimensions.riverRadius - Math.floor(i / 6) * dimensions.pitchY,
+        -dimensions.riverRadius -
+          Math.floor(i / RIVER_ROW_TILES) * dimensions.pitchY,
       );
       sidewaysOffset += extra;
       const group = tile(
@@ -330,24 +387,9 @@ export function createTileLayer(
         },
         objects,
       );
-      group.scale.set(
-        dimensions.riverWidth,
-        dimensions.riverWidth,
-        dimensions.riverThickness,
-      );
+      group.scale.set(dimensions.riverWidth, dimensions.riverWidth, 1);
       // もしもの当たり判定は、絶対の席と河の中の位置（鳴かれた牌も数える）で牌を指す。
       river.push({ group, seat: seatIndex, index: riverIndex });
-      if (landscape) {
-        const contact = new THREE.Mesh(contactGeometry, contactMaterial);
-        contact.rotation.z = group.rotation.z;
-        contact.position.set(
-          group.position.x + 0.025,
-          group.position.y - 0.035,
-          0.075,
-        );
-        contact.scale.set(dimensions.riverWidth, dimensions.riverWidth, 1);
-        place(pieces, contact, objects);
-      }
       if (marked && discarded === player.river.at(-1)) {
         const marker = new THREE.Mesh(discardGeometry, discardMaterial);
         marker.position.set(group.position.x, group.position.y, 0.08);
@@ -357,6 +399,8 @@ export function createTileLayer(
       }
     }
 
+    if (player.riichi) riichiStick(seat, objects);
+
     // 抜いた北は副露・手牌の列に入れず、自家も他家も卓の上で河の右に、河の牌と同じ大きさで並べる。
     for (let index = 0; index < player.nuki; index++) {
       const { x, y } = nukiTilePosition(index, dimensions);
@@ -365,22 +409,7 @@ export function createTileLayer(
         { value: "N", ...position, river: true, kind: "nuki", seat },
         objects,
       );
-      group.scale.set(
-        dimensions.riverWidth,
-        dimensions.riverWidth,
-        dimensions.riverThickness,
-      );
-      if (landscape) {
-        const contact = new THREE.Mesh(contactGeometry, contactMaterial);
-        contact.rotation.z = group.rotation.z;
-        contact.position.set(
-          group.position.x + 0.025,
-          group.position.y - 0.035,
-          0.075,
-        );
-        contact.scale.set(dimensions.riverWidth, dimensions.riverWidth, 1);
-        place(pieces, contact, objects);
-      }
+      group.scale.set(dimensions.riverWidth, dimensions.riverWidth, 1);
     }
 
     // 自家も他家も、手牌と同じ列・縮尺・カメラで副露を描く。
@@ -388,7 +417,7 @@ export function createTileLayer(
       const { meld, index, x, y, sideways } = placement;
       const position = foreground
         ? { x, y, angle: 0 }
-        : local(seat, x * scale, -dimensions.opponentRadius + y * scale);
+        : local(seat, placed.x(x), -dimensions.opponentRadius + y * scale);
       const group = tile(
         {
           value: meldFace(meld, index),
@@ -425,8 +454,7 @@ export function createTileLayer(
       drawn.reveal !== reveal ||
       drawn.layout !== layout;
     drawn = { viewSeat, reveal, layout };
-    landscape = layout === "landscape";
-    const dimensions = tableDimensions(layout, rowWidth);
+    const dimensions = tableDimensions(layout, rowWidth, riverRows);
     let rebuilt = false;
     let arrival: THREE.Group | null = null;
     const seatCount = snapshot.players.length;

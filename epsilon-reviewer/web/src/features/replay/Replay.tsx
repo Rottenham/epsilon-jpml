@@ -18,7 +18,7 @@ import { targetKey } from "./scenario/scenario.ts";
 import { useScenario } from "./scenario/useScenario.ts";
 import { RotateHint } from "./screen/RotateHint";
 import { LAYOUT_OF, REVIEW_PLACE } from "./screen/screenForm.ts";
-import { screenVariables } from "./screen/screenStyle.ts";
+import { screenAttributes, screenVariables } from "./screen/screenStyle.ts";
 import { useRotateHint } from "./screen/useRotateHint.ts";
 import { useScreen } from "./screen/useScreen.ts";
 import { createTableElements } from "./table/tableElements.ts";
@@ -104,6 +104,7 @@ function ReplayScreen({
         ref={elements.device}
         data-layout={LAYOUT_OF[form]}
         data-sidebar={form === "sidebar" || undefined}
+        {...screenAttributes(screen)}
         style={screenVariables(screen)}
       >
         <div className="em-app">

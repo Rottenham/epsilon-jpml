@@ -15,9 +15,11 @@
   :is(.em-playback, .em-review-detail) {
   visibility: visible;
 }
+/* 結果の画面は、枠の外に余る画面も覆う。 */
 #epsilon-review-material .em-outcome {
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--em-frame-top)) calc(-1 * var(--em-frame-right)) 0
+    calc(-1 * var(--em-frame-left));
   z-index: 30;
   display: grid;
   place-items: center;

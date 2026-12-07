@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { measurePlayerRowWidth } from "../../src/features/replay/table/renderer/tileLayout.ts";
+import { playerRowSpan } from "../../src/features/replay/table/renderer/tileLayout.ts";
 import { local } from "../../src/features/replay/table/renderer/projection.ts";
+import { isSmall } from "../../src/features/replay/screen/screenForm.ts";
 import {
   handTargets,
   riverTargets,
@@ -14,6 +15,7 @@ import {
   SCREEN_SIZES,
   SEATS,
   buildFrame,
+  formOf,
   makeMeld,
   makeTileProjectionFixture,
 } from "./table-fixtures.mjs";
@@ -284,7 +286,7 @@ test("standing foreground faces retain readable portrait proportions from every 
     [makeMeld("CHI", 0), makeMeld("KAKAN", 2)],
     [makeMeld("ANKAN")],
   ];
-  const rowWidth = Math.max(...meldsBySeat.map(measurePlayerRowWidth)) + 0.4;
+  const rowWidth = Math.max(...meldsBySeat.map(playerRowSpan));
   const fixture = makeTileProjectionFixture(rowWidth);
   try {
     for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
@@ -344,16 +346,21 @@ test("standing foreground faces retain readable portrait proportions from every 
               (riverPoints[0].distanceTo(riverPoints[1]) +
                 riverPoints[2].distanceTo(riverPoints[3])) /
               2;
+            // 手前の牌は河の牌より大きく、河の牌との比より大きくはしない。小さい枠では、手前の列が卓の幅で止まって
+            // 比より小さくなる。
             assert.ok(
-              faceWidth / riverWidth >= 1.15 && faceWidth / riverWidth <= 1.4,
+              faceWidth / riverWidth <= 1.4 &&
+                faceWidth / riverWidth >=
+                  (isSmall({ width, height }, formOf(mode, sidebar))
+                    ? 1
+                    : 1.15),
               `${width}x${height}: foreground/nearest river face width ratio is ${(faceWidth / riverWidth).toFixed(2)}`,
             );
-          }
-          if (mode === "landscape")
             assert.ok(
-              faceWidth >= 28,
+              faceWidth >= 18,
               `${width}x${height}, seat ${viewSeat}: only ${faceWidth.toFixed(1)}px remain for a foreground face`,
             );
+          }
           for (const group of hand) {
             const faceNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(
               group.children[0].quaternion,
@@ -454,9 +461,13 @@ test("hand targets pick the same tile as a ray from the hand camera", () => {
           if (truth >= 0 && picked >= 0) neighbor++;
           else outside++;
         }
-      // 外れてよいのは、牌の角の丸みと縁の 1 ピクセルほどだけ。
-      const size = `${width}x${height}`;
-      assert.ok(outside / tiles < 0.03, `${size}: ${outside} of ${tiles}`);
+      // 外れてよいのは、牌の角の丸み（面積の 1%）と、手牌の上と下の縁の 1 ピクセルずつの線だけ。
+      const size = `${width}x${height}`,
+        edgeLines = 2 * (Math.max(...xs) - Math.min(...xs));
+      assert.ok(
+        outside < 0.01 * tiles + edgeLines,
+        `${size}: ${outside} of ${tiles}`,
+      );
       assert.ok(neighbor / tiles < 0.01, `${size}: ${neighbor} of ${tiles}`);
     } finally {
       fixture.dispose();

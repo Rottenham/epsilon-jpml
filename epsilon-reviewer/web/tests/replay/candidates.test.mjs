@@ -95,17 +95,22 @@ test("the list shows the top three and the actual choice below them, except whil
   const listed = listedCandidates(candidates, false);
   assert.deepEqual(listed.top, candidates.slice(0, 3));
   assert.equal(listed.outside, candidates[4]);
+  // 欄が収まらないときは、3 番目の候補が実際の選択に場所を譲る。
+  assert.equal(listed.yielding, candidates[2]);
   assert.deepEqual(listedCandidates(candidates, true), {
     top: candidates.slice(0, 3),
     outside: null,
+    yielding: null,
   });
-  // 実際の選択が上位にあれば、末尾には足さない。
+  // 実際の選択が上位にあれば、末尾には足さず、場所を譲る行も無い。
   const inside = readCandidates({ ...set, chosen: 1 }, undefined);
   assert.equal(listedCandidates(inside, false).outside, null);
+  assert.equal(listedCandidates(inside, false).yielding, null);
   // 全部を出すときは、順位のまま全部の候補を返し、末尾に足す行は無い。
   assert.deepEqual(listedCandidates(candidates, false, true), {
     top: candidates,
     outside: null,
+    yielding: null,
   });
 });
 

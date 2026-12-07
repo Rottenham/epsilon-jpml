@@ -3,12 +3,17 @@ import type { TableDimensions } from "./projection.ts";
 
 export const PLAYER_ROW_WIDTH = 23;
 export const PLAYER_ROW_CENTER = 0.24;
+/** 河の 1 段に並べる牌の数と、河の段の数の下限。 */
+export const RIVER_ROW_TILES = 6;
+export const RIVER_ROWS = 3;
 const HAND_PITCH = 1.012;
 const DRAW_GAP = 0.48;
 const HAND_MELD_GAP = 0.6;
 const TILE_GAP = 0.025;
 const MELD_GAP = 0.45;
 const ADDED_KAN_OFFSET = 1 + TILE_GAP;
+/** 列の真ん中の線から、加槓で足した牌の卓の中央の側の端までの長さ（牌の幅が 1）。列でいちばん卓の中央へ出る所。 */
+export const ADDED_KAN_REACH = ADDED_KAN_OFFSET + 1 / 2;
 /** 河の右端の横向きの牌の分に足す、抜いた北までの間隔（河の牌の幅を 1 とした比）。 */
 const NUKI_GAP = 0.5;
 
@@ -71,6 +76,11 @@ function meldWidth(meld: Meld): number {
   return width;
 }
 
+/** 河に並ぶ牌の数から、河の段の数を返す。 */
+export function riverRowCount(tiles: number): number {
+  return Math.max(RIVER_ROWS, Math.ceil(tiles / RIVER_ROW_TILES));
+}
+
 export function measurePlayerRowWidth(melds: readonly Meld[]): number {
   return (
     (13 - 3 * melds.length) * HAND_PITCH +
@@ -80,6 +90,14 @@ export function measurePlayerRowWidth(melds: readonly Meld[]): number {
     melds.reduce((sum, meld) => sum + meldWidth(meld), 0) +
     Math.max(0, melds.length - 1) * MELD_GAP
   );
+}
+
+/** 列を置く幅に足す、牌の列の外の余白。 */
+const PLAYER_ROW_MARGIN = 0.4;
+
+/** 副露 melds の席の列を置くのに要る幅。牌の列の幅に余白を足した長さ。 */
+export function playerRowSpan(melds: readonly Meld[]): number {
+  return measurePlayerRowWidth(melds) + PLAYER_ROW_MARGIN;
 }
 
 // 最初の副露は対局を通して同じ右端に置き、後の副露はその左へ足していく。副露の中の牌の順は変えない。
@@ -117,4 +135,33 @@ export function layoutPlayerRow(
     end = start - MELD_GAP;
   }
   return { handLeft: left + 0.5, melds: placements, width };
+}
+
+/** 列を卓に置く形。 */
+export interface PlacedRow {
+  /** 列の中の並び。 */
+  readonly row: PlayerRow;
+  /** 列の牌の幅（列の中の長さ 1 が、卓の上でいくつになるか）。 */
+  readonly scale: number;
+  /** 列の中の x を、席から見た卓の上の x に直す。 */
+  readonly x: (rowX: number) => number;
+}
+
+/**
+ * 副露 melds の他家の列を、卓の上の箱（幅 opponentRowWidth × opponentScale）に置く。列を置く幅が箱より長い席は、
+ * その席の牌だけを縮めて箱の幅に収める。箱の右端（最初の副露の右端）は、列の長さによらず卓の上の同じ所にある。
+ */
+export function placeOpponentRow(
+  melds: readonly Meld[],
+  dimensions: Pick<TableDimensions, "opponentRowWidth" | "opponentScale">,
+): PlacedRow {
+  const box = dimensions.opponentRowWidth,
+    width = Math.max(box, playerRowSpan(melds)),
+    scale = (dimensions.opponentScale * box) / width,
+    center = PLAYER_ROW_CENTER * dimensions.opponentScale;
+  return {
+    row: layoutPlayerRow(melds, width),
+    scale,
+    x: (rowX) => (rowX - PLAYER_ROW_CENTER) * scale + center,
+  };
 }

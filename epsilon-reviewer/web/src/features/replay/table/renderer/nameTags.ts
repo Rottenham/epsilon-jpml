@@ -13,12 +13,18 @@ export interface TagSite {
   readonly height: number;
   /** その席の手牌の列。 */
   readonly row: ScreenRect;
-  /** 名札の幅と高さ。 */
-  readonly tag: { readonly w: number; readonly h: number };
+  /** 名札の幅と高さ、名札の上に空ける「リーチ」の文字の高さ。 */
+  readonly tag: {
+    readonly w: number;
+    readonly h: number;
+    readonly riichi: number;
+  };
   /** ドラ表示。 */
   readonly dora: ScreenRect;
   /** 操作バー。 */
   readonly playback: ScreenRect;
+  /** 部品と間隔の縮尺。名札の周りの間隔に掛ける。 */
+  readonly scale: number;
 }
 
 /** 名札の大きさ（px）。 */
@@ -28,6 +34,11 @@ export interface TagBox {
   readonly height: number;
   /** 画面の左右の端との間の下限。 */
   readonly edge: number;
+  /**
+   * 立直した席の名札の上に出る「リーチ」の文字の高さ。名札は局面ごとに動かさないので、立直していないときも、この高さを
+   * 足した矩形でほかの物と重ならない所に置く。
+   */
+  readonly riichi: number;
 }
 
 /** 候補欄の上端を決めるときに見るもの（px）。 */
@@ -36,42 +47,62 @@ export interface CandidateSite {
   readonly height: number;
   /** 上家（画面の左の席）の名札の下端。 */
   readonly tagBottom: number;
-  /** 手前の手牌の上端。 */
-  readonly handTop: number;
   /** 候補欄の高さ。 */
   readonly candidatesHeight: number;
-  /** PC の画面の部品の縮尺。 */
+  /** 部品と間隔の縮尺。 */
   readonly scale: number;
 }
 
 type Spots = (site: TagSite) => readonly Spot[];
+
+/**
+ * 卓の左に重ねる候補欄の上端と、3 番目の候補を外すか（tight）。上位に入らなかった実際の選択まで並べた欄が、欄の
+ * 決まった場所（欄の高さによらない所）から卓の下の端までに収まらないときだけ、3 番目の候補を外して、実際の選択を
+ * その場所に出す。
+ *
+ * @param candidatesTop 欄の上端を決める、形ごとの決まり
+ * @param heightOf 3 番目の候補を外した（true）・外さない（false）欄の高さ（px）を測る
+ * @param yielding 実際の選択に場所を譲れる 3 番目の候補があるか
+ */
+export function fitCandidates(
+  candidatesTop: (site: CandidateSite) => number,
+  site: Omit<CandidateSite, "candidatesHeight">,
+  heightOf: (tight: boolean) => number,
+  yielding: boolean,
+): { readonly top: number; readonly tight: boolean } {
+  const topOf = (candidatesHeight: number) =>
+    candidatesTop({ ...site, candidatesHeight });
+  const full = topOf(heightOf(false));
+  const tight = yielding && full < topOf(0);
+  return { top: tight ? topOf(heightOf(true)) : full, tight };
+}
 
 /** 画面の形ごとの、名札の大きさと置き方。 */
 export interface NameTagRules {
   /**
    * 名札の大きさ。
    *
-   * @param scale PC の画面の部品の縮尺
+   * @param scale 部品と間隔の縮尺
    */
   size(seat: SeatSlot, scale: number): TagBox;
   /** 席ごとの置き場所の候補。先の物ほど優先する。 */
   readonly spots: Readonly<Record<SeatSlot, Spots>>;
-  /** 名札を手牌に近い側の端で留めるか。留めると、立直の印で名札が広がっても手牌の側へ伸びない。 */
+  /** 名札を手牌に近い側の端で留めるか。留めると、名前の長さで名札の幅が変わっても手牌の側へ伸びない。 */
   readonly anchored: boolean;
   /** 見ている席の名札を、手前の手牌の囲みに重ねてよいか。囲みが牌の手前に余白を持つ形で true にする。 */
   readonly overlapsOwnRow: boolean;
-  /** もしもの欄が開く場所（ドラ表示と左右対称の所）を、閉じている間も空けておくか。 */
+  /** もしもの欄が開く場所（卓の右上の、ドラ表示と左右対称の所）を、閉じている間も空けておくか。 */
   readonly reservesPanel: boolean;
   /** 卓の左に重ねる候補欄の上端。候補欄を卓に重ねない形は null。 */
   readonly candidatesTop: ((site: CandidateSite) => number) | null;
 }
 
 // 手牌の列から見た名札の位置。
-const left = (s: TagSite) => s.row.x - s.tag.w - 10;
-const right = (s: TagSite) => s.row.x + s.row.w + 10;
+const left = (s: TagSite) => s.row.x - s.tag.w - 10 * s.scale;
+const right = (s: TagSite) => s.row.x + s.row.w + 10 * s.scale;
 const centered = (s: TagSite) => s.row.x + s.row.w / 2 - s.tag.w / 2;
-const above = (s: TagSite) => s.row.y - s.tag.h - 8;
-const below = (s: TagSite) => s.row.y + s.row.h + 8;
+const above = (s: TagSite) => s.row.y - s.tag.h - 8 * s.scale;
+const below = (s: TagSite) => s.row.y + s.row.h + 8 * s.scale;
 /** 名札の上下の真ん中を、列の上から share（0〜1）の高さに合わせる。 */
 const level = (s: TagSite, share: number) =>
   s.row.y + s.row.h * share - s.tag.h / 2;
@@ -102,40 +133,44 @@ const besideEast: Spots = (s) => [
 /** 対面: 手牌の列の上、左（ドラ表示より右）、右、下、画面の右上、ドラ表示の右。 */
 const aroundNorth: Spots = (s) => [
   [centered(s), above(s)],
-  [Math.max(s.dora.x + s.dora.w + 8, s.row.x - s.tag.w - 24), level(s, 0.5)],
-  [s.row.x + s.row.w + 32, level(s, 0.5)],
+  [
+    Math.max(
+      s.dora.x + s.dora.w + 8 * s.scale,
+      s.row.x - s.tag.w - 24 * s.scale,
+    ),
+    level(s, 0.5),
+  ],
+  [s.row.x + s.row.w + 32 * s.scale, level(s, 0.5)],
   [s.width / 2 - s.tag.w / 2, below(s)],
-  [s.width - s.tag.w - 8, 8],
-  [s.dora.x + s.dora.w + 8, 8],
+  [s.width - s.tag.w - 8 * s.scale, 8 * s.scale],
+  [s.dora.x + s.dora.w + 8 * s.scale, 8 * s.scale],
 ];
 /** 自家: 手前の手牌のすぐ下の、左の端・その右・真ん中。 */
 const underRow: Spots = (s) => [
-  [s.row.x, s.row.y + s.row.h + 4],
-  [s.row.x + s.tag.w + 24, s.row.y + s.row.h + 4],
-  [s.width / 2 - s.tag.w / 2, s.row.y + s.row.h + 4],
-];
-/** 画面の左上の、ドラ表示の下。卓が狭く、手牌の列の左に名札の入る幅が無い形で使う。 */
-const underDora: Spots = (s) => [[8, s.dora.y + s.dora.h + 8]];
-/** 画面の右上の、もしもの欄が開く場所の下。卓が狭く、手牌の列の右に名札の入る幅が無い形で使う。 */
-const underPanel: Spots = (s) => [
-  [s.width - s.tag.w - 8, s.dora.y + s.dora.h + 8],
+  [s.row.x, s.row.y + s.row.h + 4 * s.scale],
+  [s.row.x + s.tag.w + 24 * s.scale, s.row.y + s.row.h + 4 * s.scale],
+  [s.width / 2 - s.tag.w / 2, s.row.y + s.row.h + 4 * s.scale],
 ];
 /** 手前の手牌の下にある操作バーの右と左。 */
 const besideBar: Spots = (s) => [
   [
-    s.playback.x + s.playback.w + 16,
+    s.playback.x + s.playback.w + 16 * s.scale,
     s.playback.y + s.playback.h / 2 - s.tag.h / 2,
   ],
-  [s.playback.x - s.tag.w - 16, s.playback.y + s.playback.h / 2 - s.tag.h / 2],
+  [
+    s.playback.x - s.tag.w - 16 * s.scale,
+    s.playback.y + s.playback.h / 2 - s.tag.h / 2,
+  ],
 ];
 /** 手前の手牌の左の端に合わせた、画面の下の端。 */
-const bottomEdge: Spots = (s) => [[s.row.x, s.height - s.tag.h - 8]];
+const bottomEdge: Spots = (s) => [[s.row.x, s.height - s.tag.h - 8 * s.scale]];
 
-/** PC の画面では名前を省略せず、高さだけを部品の縮尺に合わせる。 */
+/** 横長の形では名前を省略せず、高さと端との間を部品の縮尺に合わせる。 */
 const desktopSize = (_seat: SeatSlot, scale: number): TagBox => ({
   width: null,
   height: 26 * scale,
-  edge: 6,
+  edge: 6 * scale,
+  riichi: 20 * scale,
 });
 
 const fixedSize =
@@ -149,8 +184,8 @@ export const NAME_TAGS: Readonly<Record<ScreenForm, NameTagRules>> = {
     spots: {
       south: inOrder(bottomEdge, underRow),
       north: aroundNorth,
-      west: inOrder(underDora, besideWest),
-      east: inOrder(underPanel, besideEast),
+      west: besideWest,
+      east: besideEast,
     },
     anchored: true,
     overlapsOwnRow: true,
@@ -168,37 +203,21 @@ export const NAME_TAGS: Readonly<Record<ScreenForm, NameTagRules>> = {
     anchored: true,
     overlapsOwnRow: false,
     reservesPanel: true,
-    // 上家の名札より下に置く。画面の高さの 35% より上には出さない。
-    candidatesTop: ({ height, tagBottom, scale }) =>
-      Math.max(height * 0.35, tagBottom + 12 * scale),
-  },
-  landscape: {
-    size: fixedSize({
-      south: { width: 108, height: 18, edge: 6 },
-      north: { width: 90, height: 20, edge: 6 },
-      west: { width: 108, height: 20, edge: 6 },
-      east: { width: 108, height: 20, edge: 6 },
-    }),
-    spots: {
-      south: underRow,
-      north: aroundNorth,
-      west: inOrder(underDora, besideWest),
-      east: besideEast,
-    },
-    anchored: false,
-    overlapsOwnRow: false,
-    reservesPanel: true,
-    // 上家の名札より下に置く。手牌の上に十分な高さが無いときも、見出しが画面の上で切れないようにする。
-    candidatesTop: ({ tagBottom, handTop, candidatesHeight }) =>
-      Math.max(4, Math.min(tagBottom + 6, handTop - candidatesHeight - 8)),
+    // 上家の名札より下に置く。画面の高さの 35% より上には出さない。その下に候補欄が収まらない低い画面では、
+    // 画面の下の端に収まる所まで上げる。
+    candidatesTop: ({ height, tagBottom, candidatesHeight, scale }) =>
+      Math.min(
+        Math.max(height * 0.35, tagBottom + 12 * scale),
+        height - candidatesHeight - 8 * scale,
+      ),
   },
   portrait: {
-    // 上家と下家の名札は縦書きで、画面の左右の端に沿わせる。
+    // 上家と下家の名札は縦書きで、画面の左右の端に沿わせる。縦書きの名札の上は空けない。
     size: fixedSize({
-      south: { width: 100, height: 20, edge: 6 },
-      north: { width: 80, height: 20, edge: 6 },
-      west: { width: 12, height: 92, edge: 2 },
-      east: { width: 12, height: 92, edge: 2 },
+      south: { width: 100, height: 20, edge: 6, riichi: 14 },
+      north: { width: 80, height: 20, edge: 6, riichi: 14 },
+      west: { width: 12, height: 92, edge: 2, riichi: 0 },
+      east: { width: 12, height: 92, edge: 2, riichi: 0 },
     }),
     spots: {
       south: underRow,

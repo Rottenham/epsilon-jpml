@@ -1,17 +1,16 @@
 import type { TableStyle } from "../../../device/tableStyle.ts";
 
-/** 卓の牌の並べ方を決める配置。PC・横に持った電話・縦に持った電話。.em-device の data-layout に書く。 */
-export type Layout = "desktop" | "landscape" | "portrait";
+/** 卓の牌の並べ方を決める配置。横長の画面と、縦に持った電話。.em-device の data-layout に書く。 */
+export type Layout = "desktop" | "portrait";
 
 /**
- * 画面の形。PC の配置は、卓の見せ方で 2 つに分かれる。
+ * 画面の形。横長の画面の配置は、卓の見せ方で 2 つに分かれる。PC も、横に持った電話も同じ形で映す。
  *
- * - sidebar: PC。卓の右の欄に、AI の候補・解析の指標・再生の操作を並べる。
- * - modern: PC。卓を画面いっぱいに映し、AI の候補を卓の左に重ね、操作バーを手前の手牌の下に置く。
- * - landscape: 横に持った電話。AI の候補を卓の左に重ね、操作バーを卓と手前の手牌の間に置く。
+ * - sidebar: 横長。卓の右の欄に、AI の候補・解析の指標・再生の操作を並べる。
+ * - modern: 横長。卓を画面いっぱいに映し、AI の候補を卓の左に重ね、操作バーを手前の手牌の下に置く。
  * - portrait: 縦に持った電話。卓の下に、AI の候補か直近の行動の一覧を並べる。
  */
-export type ScreenForm = TableStyle | "landscape" | "portrait";
+export type ScreenForm = TableStyle | "portrait";
 
 /** 画面の大きさ（CSS の px）。 */
 export interface Viewport {
@@ -23,7 +22,6 @@ export interface Viewport {
 export const LAYOUT_OF: Readonly<Record<ScreenForm, Layout>> = {
   sidebar: "desktop",
   modern: "desktop",
-  landscape: "landscape",
   portrait: "portrait",
 };
 
@@ -37,37 +35,132 @@ export type ReviewPlace = "table" | "side" | "below";
 export const REVIEW_PLACE: Readonly<Record<ScreenForm, ReviewPlace>> = {
   sidebar: "side",
   modern: "table",
-  landscape: "table",
   portrait: "below",
 };
 
-/** PC の画面の部品の大きさの基準にする画面の幅（px）。部品は、画面の幅とこの幅の比で拡大・縮小する。 */
-export const DESKTOP_REFERENCE_WIDTH = 1440;
-/** Modern の候補欄を縮め始める画面の高さ（px）。 */
-export const DESKTOP_CANDIDATE_REFERENCE_HEIGHT = 760;
+/** 横長の画面で卓と部品を並べる枠の、幅と高さの比。 */
+export const DESKTOP_ASPECT = 16 / 9;
 
 /**
- * 画面の大きさと卓の見せ方から、画面の形を決める。幅 680px 以下で縦長なら縦、高さ 540px 以下で横長なら横、
- * それ以外は PC で、PC の形は卓の見せ方と同じ。
+ * 画面の中で卓と部品を並べる枠の大きさと、枠の左・右・上に余る画面の幅と高さ（px）。横長の形では、画面に収まる
+ * いちばん大きい 16:9 の枠を、画面の下の端に付けて左右の真ん中に置く。画面の縦横の比が変わっても、枠の中の並びは
+ * 変わらない。縦の形では、枠は画面そのもの。
+ */
+export interface Frame extends Viewport {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+}
+
+/** 横長の画面の部品と間隔の大きさの基準にする枠の幅（px）。部品と間隔は、枠の幅とこの幅の比で拡大・縮小する。 */
+export const DESKTOP_REFERENCE_WIDTH = 1440;
+/** 部品と間隔の縮尺の下限。横に持った電話の小さい画面でも、文字が読め、ボタンを指で押せる大きさを保つ。 */
+export const MINIMUM_UI_SCALE = 0.64;
+/**
+ * 部品の縮尺が下限になる 16:9 の枠の大きさ（px）。画面がこれより低くても、枠の幅はここまで広げる。これより小さい枠
+ * では、部品を縮めずに卓のまわりを詰める。
+ */
+export const SMALLEST_SCALED_FRAME: Viewport = {
+  width: Math.ceil(MINIMUM_UI_SCALE * DESKTOP_REFERENCE_WIDTH),
+  height: Math.round(
+    Math.ceil(MINIMUM_UI_SCALE * DESKTOP_REFERENCE_WIDTH) / DESKTOP_ASPECT,
+  ),
+};
+/** Modern の候補欄の右端（縮尺が 1 のときの px。desktop.css の left と width の和）。 */
+export const CANDIDATE_COLUMN_RIGHT = 204;
+/**
+ * Modern で、卓の左右それぞれに空ける幅（縮尺が 1 のときの px）。左は候補欄と、その右の間。右も同じだけ空けて、
+ * 卓と操作バーを枠の真ん中に置く。
+ */
+export const MODERN_SIDE = CANDIDATE_COLUMN_RIGHT + 12;
+/**
+ * 卓の右上に開くもしもの欄の大きさ（scenario.css の値）。幅はドラ表示と同じで、minWidth（px）を下限にする。
+ * height は縮尺が 1 のときの高さ（px）で、欄の中の縮尺は minimumScale より小さくしない。
+ */
+export const SCENARIO_PANEL = {
+  minWidth: 200,
+  height: 83.4,
+  minimumScale: 0.85,
+} as const;
+/** Modern の操作バーの形ごとの幅（縮尺が 1 のときの px）。desktop.css の部品の幅の和。 */
+export const BAR_WIDTHS = { full: 742, compact: 610, minimal: 544 } as const;
+
+/**
+ * Modern の操作バーの形。full は全部のボタンに文字を付ける。compact は「戻る」「進む」を、minimal は「もしも」も
+ * 矢印と印だけにして幅を詰める。
+ */
+export type BarForm = keyof typeof BAR_WIDTHS;
+
+/**
+ * 画面の大きさと卓の見せ方から、画面の形を決める。幅 680px 以下で縦長なら縦、それ以外は大きさによらず、卓の見せ方と
+ * 同じ横長の形。
  */
 export function screenForm(
   { width, height }: Viewport,
   style: TableStyle,
 ): ScreenForm {
-  if (width <= 680 && height > width) return "portrait";
-  if (height <= 540 && width > height) return "landscape";
-  return style;
+  return width <= 680 && height > width ? "portrait" : style;
 }
 
-/** PC の画面の部品の縮尺（画面の幅 / 1440）。 */
-export function uiScale(viewport: Viewport): number {
-  return viewport.width / DESKTOP_REFERENCE_WIDTH;
+/** 画面の大きさと形から、卓と部品を並べる枠を決める。 */
+export function screenFrame(viewport: Viewport, form: ScreenForm): Frame {
+  if (LAYOUT_OF[form] !== "desktop")
+    return { ...viewport, left: 0, right: 0, top: 0 };
+  const width = Math.min(
+      viewport.width,
+      Math.max(
+        Math.round(viewport.height * DESKTOP_ASPECT),
+        SMALLEST_SCALED_FRAME.width,
+      ),
+    ),
+    height = Math.min(viewport.height, Math.round(width / DESKTOP_ASPECT)),
+    left = Math.floor((viewport.width - width) / 2);
+  return {
+    width,
+    height,
+    left,
+    right: viewport.width - width - left,
+    top: viewport.height - height,
+  };
 }
 
-/** Modern の候補欄の縮尺。幅と高さのうち、基準との比の小さい方に合わせる。横長で高さの低い画面では、高さに合わせて縮む。 */
-export function candidateScale({ width, height }: Viewport): number {
-  return Math.min(
-    width / DESKTOP_REFERENCE_WIDTH,
-    height / DESKTOP_CANDIDATE_REFERENCE_HEIGHT,
+/**
+ * 枠の中の部品と間隔の縮尺。横長の形では枠の幅 / 1440 で、枠の大きさが変わっても、中の並びは同じ比のまま拡大・縮小
+ * する。小さい枠では下限で止める。縦の形では 1。
+ */
+export function uiScale(frame: Viewport, form: ScreenForm): number {
+  return LAYOUT_OF[form] === "desktop"
+    ? Math.max(MINIMUM_UI_SCALE, frame.width / DESKTOP_REFERENCE_WIDTH)
+    : 1;
+}
+
+/** 横長の形で、部品の縮尺が下限になる 16:9 の枠より小さい枠か。横に持った電話の画面がこれに当たる。 */
+export function isSmall(frame: Viewport, form: ScreenForm): boolean {
+  return (
+    LAYOUT_OF[form] === "desktop" &&
+    (frame.width < SMALLEST_SCALED_FRAME.width ||
+      frame.height < SMALLEST_SCALED_FRAME.height)
   );
+}
+
+/**
+ * Sidebar の欄の幅（px）。縮尺が 1 のとき 340px。280px を下限にし、幅の狭い枠では枠の幅の 36% までにして、卓に幅を
+ * 残す。
+ */
+export function sidebarWidth(frame: Viewport): number {
+  return Math.max(
+    Math.min(280, frame.width * 0.36),
+    340 * uiScale(frame, "sidebar"),
+  );
+}
+
+/** Modern の操作バーの形。卓の左右に空ける幅の間に収まる、いちばん広い形にする。 */
+export function barForm(frame: Viewport): BarForm {
+  const scale = uiScale(frame, "modern"),
+    room = frame.width - 2 * MODERN_SIDE * scale;
+  return BAR_WIDTHS.full * scale <= room
+    ? "full"
+    : BAR_WIDTHS.compact * scale <= room
+      ? "compact"
+      : "minimal";
 }

@@ -44,7 +44,7 @@
   text-shadow: 0 1px 3px #000c;
 }
 #epsilon-review-material .em-device[data-layout="desktop"] .em-player-riichi {
-  font-size: calc(15px * var(--em-pc-ui-scale));
+  font-size: max(10px, calc(15px * var(--em-pc-ui-scale)));
 }
 #epsilon-review-material .em-player-label[data-active="true"] .em-player-wind {
   color: #b4edfc;

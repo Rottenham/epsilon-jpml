@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import type { Layout } from "../../screen/screenForm.ts";
-import { TILE_DEPTH } from "./tableMetrics.ts";
 import {
+  ADDED_KAN_REACH,
   layoutPlayerRow,
   PLAYER_ROW_CENTER,
   PLAYER_ROW_WIDTH,
+  playerRowSpan,
+  RIVER_ROWS,
 } from "./tileLayout.ts";
 import type { SeatSlot } from "./types.ts";
 
@@ -19,6 +21,8 @@ const point = new THREE.Vector3();
 const eye = new THREE.Vector3();
 
 export interface TableDimensions {
+  /** 河の段の数。 */
+  readonly riverRows: number;
   readonly riverWidth: number;
   readonly pitchX: number;
   readonly pitchY: number;
@@ -26,12 +30,19 @@ export interface TableDimensions {
   readonly riverRadius: number;
   readonly riverOuter: number;
   readonly riverStart: number;
+  /**
+   * 他家の列を入れる箱の幅（列の中の長さ）。箱の卓の上の幅は opponentRowWidth × opponentScale。デスクトップの画面では
+   * 副露の無い列を置く幅で、副露で列が箱より長くなった席は、その席の牌だけを縮めて箱に収める（placeOpponentRow）。
+   * 縦の画面では、対局でいちばん長い列を置く幅。
+   */
+  readonly opponentRowWidth: number;
+  /**
+   * 箱にそのまま入る他家の列の牌の幅。デスクトップの画面では、箱の端が河の外の端より先へ伸びない幅にするので、
+   * 左右の席の列が手前の河より手前へ出ない。縦の画面では河の牌と同じ幅。
+   */
   readonly opponentScale: number;
+  /** 卓の中心から、他家の列の真ん中の線までの距離。 */
   readonly opponentRadius: number;
-  /** 河の牌の厚みの倍率。横の画面では、寝かせた牌を厚くして河を読みやすくする。 */
-  readonly riverThickness: number;
-  /** 河の牌の厚み。 */
-  readonly riverDepth: number;
 }
 /** 正規化した画面座標（-1..1）での範囲。 */
 export interface Bounds {
@@ -48,43 +59,70 @@ export interface ScreenRect {
   readonly h: number;
 }
 
-const LANDSCAPE_RIVER_WIDTH = 1.55;
-const LANDSCAPE_RIVER_THICKNESS = 1.4;
-/** デスクトップの画面で、他家の手牌の列を河から余分に離す距離。河のまわりに卓面をあけて、卓を広く見せる。 */
+/** 河の牌と、他家の手牌の牌の幅。 */
+const RIVER_WIDTH = 1.4;
+/** 卓面のメッシュを作った牌の幅。副露の無い他家の手牌の列が、この幅の牌でちょうど収まる大きさに卓面を作ってある。 */
+const SURFACE_TILE_WIDTH = 1.55;
+/** 横長の画面で、他家の手牌の列を河から余分に離す距離。河のまわりに卓面をあけて、卓を広く見せる。 */
 const DESKTOP_CLEARANCE = 1;
+/** 河の外の端と、他家の列の卓の中央の側の端の間に、少なくとも空ける距離。 */
+const RIVER_GAP = 0.35;
 
 function opponentRowRadius(rowWidth: number, scale: number): number {
   return (PLAYER_ROW_CENTER + rowWidth / 2 + 2 / 3) * scale + 0.3;
 }
 
-/** 卓面のメッシュは、副露の無い横長表示の手牌を基準にしている。 */
+/** 卓面のメッシュが、他家の手牌の列をちょうど収める半径。 */
 export const SURFACE_REFERENCE_RADIUS = opponentRowRadius(
   layoutPlayerRow([]).width,
-  LANDSCAPE_RIVER_WIDTH,
+  SURFACE_TILE_WIDTH,
 );
 
+/**
+ * 卓の上の河と他家の列の寸法。
+ *
+ * @param rowWidth 対局でいちばん長い列を置く幅（playerRowSpan）
+ * @param riverRows 河の段の数
+ */
 export function tableDimensions(
   mode: Layout,
   rowWidth = PLAYER_ROW_WIDTH,
+  riverRows = RIVER_ROWS,
 ): TableDimensions {
-  const landscape = mode === "landscape",
-    riverWidth = landscape ? LANDSCAPE_RIVER_WIDTH : 1.4,
-    pitchX = landscape ? 1.575 : 1.425,
-    pitchY = landscape ? 2.115 : 1.915,
-    riverThickness = landscape ? LANDSCAPE_RIVER_THICKNESS : 1;
+  const riverWidth = RIVER_WIDTH,
+    pitchX = 1.425,
+    pitchY = 1.915;
   const centerWidth = 6 * riverWidth,
-    riverRadius =
-      centerWidth / 2 + (riverWidth * 2) / 3 + (landscape ? 0.75 : 0.3);
-  const riverOuter = riverRadius + 2 * pitchY + (riverWidth * 2) / 3,
+    riverRadius = centerWidth / 2 + (riverWidth * 2) / 3 + 0.3;
+  // 河の 4 段目より先の奥行き。河の外の端と他家の列を、この分だけ外へ出す。
+  const extra = (riverRows - RIVER_ROWS) * pitchY,
+    riverOuter =
+      riverRadius + (RIVER_ROWS - 1) * pitchY + (riverWidth * 2) / 3 + extra;
+  let opponentRowWidth = rowWidth,
     opponentScale = riverWidth,
-    opponentRadius = Math.max(
-      riverOuter +
-        (2 / 3) * opponentScale +
-        (landscape ? 1.25 : 0.35) +
-        (mode === "desktop" ? DESKTOP_CLEARANCE : 0),
-      opponentRowRadius(rowWidth, opponentScale),
+    opponentRadius: number;
+  if (mode === "desktop") {
+    opponentRowWidth = playerRowSpan([]);
+    opponentScale = Math.min(
+      riverWidth,
+      riverOuter / (PLAYER_ROW_CENTER + opponentRowWidth / 2),
     );
+    // 副露の無い列は河から DESKTOP_CLEARANCE だけ余分に離し、加槓で足した牌も河の外の端から RIVER_GAP は離す。
+    opponentRadius =
+      riverOuter +
+      RIVER_GAP +
+      Math.max(
+        (2 / 3) * opponentScale + DESKTOP_CLEARANCE,
+        ADDED_KAN_REACH * opponentScale,
+      );
+  } else
+    opponentRadius =
+      Math.max(
+        riverOuter - extra + (2 / 3) * riverWidth + RIVER_GAP,
+        opponentRowRadius(rowWidth, riverWidth),
+      ) + extra;
   return {
+    riverRows,
     riverWidth,
     pitchX,
     pitchY,
@@ -92,10 +130,9 @@ export function tableDimensions(
     riverRadius,
     riverOuter,
     riverStart: centerWidth / 2 - riverWidth / 2 - 5 * pitchX,
+    opponentRowWidth,
     opponentScale,
     opponentRadius,
-    riverThickness,
-    riverDepth: TILE_DEPTH * riverThickness,
   };
 }
 
