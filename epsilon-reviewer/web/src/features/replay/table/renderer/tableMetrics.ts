@@ -27,16 +27,16 @@ export const SCORE_BOX = { x: -177, y: 208, width: 354, height: 74 } as const;
  */
 export const WIND_BOX = { x: -316, y: 241, width: 75, height: 75 } as const;
 /**
- * リーチ棒の置き場。席ごとに、点数欄と表示の縁の間に描く、角を少し丸めた枠。x・y・width・height は中央表示の中心
- * から測った枠の四角、corner は角の丸みの半径（canvas の px）。左右の風の印の間いっぱいに取る。立直していない席の
+ * リーチ棒の置き場。席ごとに、点数欄と表示の縁の真ん中に描く、角を少し丸めた枠。x・y・width・height は中央表示の
+ * 中心から測った枠の四角、corner は角の丸みの半径（canvas の px）。幅は点数欄より少し短い。立直していない席の
  * 置き場は空のまま見せる。
  */
 export const RIICHI_SLOT = {
-  x: -224,
-  y: 294,
-  width: 448,
-  height: 70,
-  corner: 10,
+  x: -146,
+  y: 307,
+  width: 292,
+  height: 48,
+  corner: 7,
 } as const;
 /**
  * リーチ棒（千点棒）。中央の表示の面の上の、立直した席の置き場の真ん中に、表示の辺と平行に置く。角を少し丸めた
@@ -44,11 +44,11 @@ export const RIICHI_SLOT = {
  * 半径、dot は棒の上の真ん中に付ける赤い丸の点の直径（canvas の px）。thickness は棒の厚さで、卓の座標。
  */
 export const RIICHI_STICK = {
-  x: -208,
-  y: 308,
-  width: 416,
-  height: 42,
-  corner: 8,
-  dot: 22,
-  thickness: 0.08,
+  x: -135,
+  y: 317.5,
+  width: 270,
+  height: 27,
+  corner: 5,
+  dot: 14,
+  thickness: 0.052,
 } as const;
