@@ -11,10 +11,12 @@ import { createTileLayer } from "../../src/features/replay/table/renderer/tiles.
 import { createResources } from "../../src/features/replay/table/renderer/resources.ts";
 import {
   barForm,
+  LAYOUT_OF,
   screenFrame,
   sidebarWidth,
   uiScale,
 } from "../../src/features/replay/screen/screenForm.ts";
+import { tableDimensions } from "../../src/features/replay/table/renderer/projection.ts";
 import { discard, meld } from "./fixtures.mjs";
 
 export const SEATS = ["south", "east", "north", "west"];
@@ -22,11 +24,17 @@ export const SEATS = ["south", "east", "north", "west"];
 export const EPSILON = 1e-9;
 
 /**
- * 牌の並べ方（desktop・portrait）と横長の画面の見せ方から、画面の形を返す。sidebar は、横長の画面で
- * AI の候補と操作バーを卓の右の欄に置く Sidebar の見せ方か。
+ * 牌の並べ方（desktop・portrait）と画面の見せ方から、画面の形を返す。sidebar は、AI の候補と再生の操作を卓の外の欄
+ * （横長の画面では卓の右、縦の画面では卓の下）に置く Sidebar の見せ方か。
  */
 export const formOf = (mode, sidebar = false) =>
-  mode !== "desktop" ? mode : sidebar ? "sidebar" : "modern";
+  mode === "desktop"
+    ? sidebar
+      ? "sidebar"
+      : "modern"
+    : sidebar
+      ? "portraitSidebar"
+      : "portrait";
 
 /** 横に持った電話の画面で、卓と部品を並べる枠の幅と高さ。PC と同じ横長の形で映す。 */
 export const PHONE_LANDSCAPE = [
@@ -62,6 +70,8 @@ export const SCREEN_SIZES = [
   ]),
   [390, 844, "portrait"],
   [360, 800, "portrait"],
+  [390, 844, "portrait", true],
+  [360, 640, "portrait", true],
 ];
 
 // 操作バーの大きさは再生の CSS の値をそのまま読む（もしものボタンを含む）。index.css が読む順にファイルをつなぐ。
@@ -93,8 +103,16 @@ function style(selector) {
   return result;
 }
 
-const layoutRule = (layout, part) =>
-  style(`#epsilon-review-material .em-device[data-layout="${layout}"] ${part}`);
+/** PC の画面と縦の Sidebar の欄に共通の、再生の操作のルール。 */
+const controlRule = (part) =>
+  style(
+    `#epsilon-review-material .em-device:is([data-layout="desktop"], [data-panel="below"]) ${part}`,
+  );
+/** 縦の Modern の画面（解析の欄の無い縦の画面）だけのルール。 */
+const portraitRule = (part) =>
+  style(
+    `#epsilon-review-material .em-device[data-layout="portrait"]:not([data-panel]) ${part}`,
+  );
 /** calc(Npx * var(--em-pc-ui-scale)) の N を返す。 */
 
 const scaled = (value) =>
@@ -107,17 +125,15 @@ const barRule = (forms, part) =>
   style(`#epsilon-review-material .em-device${forms} ${part}`);
 
 const desktopIcon = scaled(
-  layoutRule("desktop", ":is(.em-icon, .em-info > summary)").width,
+  controlRule(":is(.em-icon, .em-info > summary)").width,
 );
 // 局と視点を選ぶボタン、再生、設定。どの形でも幅は変わらない。
 const fixedUnits =
-  scaled(layoutRule("desktop", ".em-round-trigger").width) +
-  scaled(layoutRule("desktop", ".em-seat-trigger").width) +
+  scaled(controlRule(".em-round-trigger").width) +
+  scaled(controlRule(".em-seat-trigger").width) +
   2 * desktopIcon;
-const stepUnits = scaled(layoutRule("desktop", ".em-icon[data-step]").width),
-  whatIfUnits = scaled(
-    layoutRule("desktop", ".em-icon.em-scenario-toggle").width,
-  ),
+const stepUnits = scaled(controlRule(".em-icon[data-step]").width),
+  whatIfUnits = scaled(controlRule(".em-icon.em-scenario-toggle").width),
   bareStepUnits = scaled(
     barRule(
       ':is([data-bar="compact"], [data-bar="minimal"])',
@@ -136,7 +152,7 @@ export const DESKTOP_BAR = {
     minimal: fixedUnits + 2 * bareStepUnits + bareWhatIfUnits,
   },
   icon: desktopIcon,
-  height: scaled(layoutRule("desktop", ".em-playback").height),
+  height: scaled(controlRule(".em-playback").height),
 };
 
 const rule = (part) => style(`#epsilon-review-material ${part}`);
@@ -175,9 +191,9 @@ export const SCENARIO_PANEL_STYLE = {
   ),
 };
 
-const portraitBar = layoutRule("portrait", ".em-playback");
+const portraitBar = portraitRule(".em-playback");
 
-/** 縦の画面の操作バーの大きさと、画面の右・上の端からの距離（px）。 */
+/** 縦の Modern の画面の操作バーの大きさと、画面の右・上の端からの距離（px）。 */
 export const PORTRAIT_BAR = {
   width: pixels(portraitBar.width),
   height: pixels(portraitBar.height),
@@ -238,11 +254,12 @@ function makeComposition(rowWidth = PLAYER_ROW_WIDTH, riverRows = RIVER_ROWS) {
     materials: { black: material, ivory: material, back: material },
     tsumogiriBody: [material, material],
     camera: new THREE.PerspectiveCamera(55, 1, 0.1, 160),
-    handCamera: new THREE.PerspectiveCamera(32, 1, 0.1, 100),
+    handCamera: new THREE.PerspectiveCamera(),
     tableFrame: new THREE.Group(),
     feltSurface: new THREE.Group(),
     fabricTex: { repeat: new THREE.Vector2() },
     centerGroup: new THREE.Group(),
+    riverFrame: [new THREE.Line(), new THREE.Line()],
   };
   table.camera.up.set(0, 0, 1);
   table.handCamera.up.set(0, 0, 1);
@@ -253,16 +270,25 @@ function makeComposition(rowWidth = PLAYER_ROW_WIDTH, riverRows = RIVER_ROWS) {
     /**
      * カメラを合わせて、操作バーの画面上の矩形を返す。sidebar は、横長の画面で AI の候補と操作バーを卓の右の欄に置く
      * Sidebar の見せ方か。そのときの操作バーは卓の外にあるので、卓の右の外の大きさ 0 の矩形を返す。横長の形の
-     * 縮尺は、卓の幅を枠の幅とみなして決める。Modern の操作バーは、枠の大きさで決まる形の幅にする。
+     * 縮尺は、卓の幅を枠の幅とみなして決める。Modern の操作バーは、枠の大きさで決まる形の幅にする。sides は上家と
+     * 下家の名札の置き場（composition の SideRoom）。
      */
-    fit(width, height, mode, sidebar = false) {
+    fit(width, height, mode, sidebar = false, sides = null) {
       if (mode === "desktop") {
         const frame = { width, height },
           form = formOf(mode, sidebar),
           scale = uiScale(frame, form);
         const w = Math.round(DESKTOP_BAR.widths[barForm(frame)] * scale),
           h = Math.round(DESKTOP_BAR.height * scale);
-        const anchors = composition.fit(width, height, form, h, scale);
+        const anchors = composition.fit(
+          width,
+          height,
+          form,
+          h,
+          scale,
+          null,
+          sides,
+        );
         return sidebar
           ? { x: width, y: 0, w: 0, h: 0 }
           : { x: (width - w) / 2, y: anchors.playbackTop, w, h };
@@ -270,10 +296,18 @@ function makeComposition(rowWidth = PLAYER_ROW_WIDTH, riverRows = RIVER_ROWS) {
       const anchors = composition.fit(
         width,
         height,
-        mode,
+        formOf(mode, sidebar),
         PORTRAIT_BAR.height,
         1,
       );
+      // 縦の Sidebar では、再生の操作は卓の下の欄にあるので、欄の全体を返す。
+      if (sidebar)
+        return {
+          x: 0,
+          y: anchors.reviewTop,
+          w: width,
+          h: height - anchors.reviewTop,
+        };
       return {
         x: width - PORTRAIT_BAR.width - PORTRAIT_BAR.right,
         y: PORTRAIT_BAR.top,
@@ -291,20 +325,28 @@ export function makeTileProjectionFixture(
 ) {
   const fixture = makeComposition(rowWidth, riverRows),
     previousDocument = globalThis.document;
-  // 形のテストでは影の画像の canvas とツモのラベルだけを用意し、GPU では描かない。
+  // 形のテストでは影の画像の canvas だけを用意し、GPU では描かない。
   globalThis.document = {
     createElement: () => ({
       getContext: () => ({ beginPath() {}, roundRect() {}, fill() {} }),
       remove() {},
     }),
   };
-  const layer = createTileLayer(
-    { append() {} },
+  const tiles = createTileLayer(
     fixture.table,
     { get: () => fixture.table.materials.ivory },
     rowWidth,
     riverRows,
   );
+  // 形のテストでは、画面に合わせて削らない卓の寸法の範囲に置く（削る形は slots で渡す）。
+  const layer = {
+    update: (frame, slots) =>
+      tiles.update(
+        frame,
+        slots ??
+          tableDimensions(LAYOUT_OF[frame.form], riverRows).opponentSlots,
+      ),
+  };
   return {
     ...fixture,
     layer,
@@ -351,7 +393,6 @@ export function buildFrame(
     viewSeat,
     reveal,
     form: formOf(mode),
-    labels: { draw: "Draw" },
     animateDraw,
   });
 }

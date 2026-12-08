@@ -16,8 +16,12 @@ import {
   WIND_BOX,
 } from "../../src/features/replay/table/renderer/tableMetrics.ts";
 import {
+  CALLED_ROW_WIDTH,
   concealedTileX,
   layoutPlayerRow,
+  measurePlayerRowWidth,
+  opponentRowSlot,
+  layoutOwnRow,
   placeOpponentRow,
   PLAYER_ROW_CENTER,
   PLAYER_ROW_WIDTH,
@@ -85,7 +89,6 @@ test("rivers carry the riichi marker past called tiles without changing replay d
           viewSeat: 0,
           reveal: true,
           form: formOf(mode),
-          labels: { draw: "Draw" },
           animateDraw: false,
         });
         for (const seat of SEATS) {
@@ -127,14 +130,13 @@ test("rivers carry the riichi marker past called tiles without changing replay d
   }
 });
 
-test("initial tile positions along every seat stay centered across record widths, viewpoint, draws and reveal settings", () => {
+test("initial tile positions along every seat start at the seat's usual left start across record widths, viewpoint, draws and reveal settings", () => {
   const wideMelds = Array.from({ length: 4 }, () => makeMeld("DAIMINKAN", 3));
   const rowWidths = [
     playerRowSpan([]),
     playerRowSpan(wideMelds),
     PLAYER_ROW_WIDTH,
   ];
-  const centeredRow = layoutPlayerRow([]);
   for (const rowWidth of rowWidths) {
     const fixture = makeTileProjectionFixture(rowWidth);
     try {
@@ -165,6 +167,16 @@ test("initial tile positions along every seat stay centered across record widths
                 const hasDraw = (viewSeat + relativeSeat) % 4 === drawnSeat;
                 assert.equal(hand.length, 13 + Number(hasDraw));
                 const axis = local(seat, 1, 0);
+                // 自家の手牌は列を置く幅の左の端から、他家の手牌は席の範囲の左寄りの決まった所から並べる。
+                const d = tableDimensions(mode),
+                  handLeft =
+                    relativeSeat === 0
+                      ? layoutOwnRow([], rowWidth).handLeft
+                      : placeOpponentRow(
+                          [],
+                          opponentRowSlot(seat, d.opponentSlots, d, []),
+                          d.opponentScale,
+                        ).row.handLeft;
                 for (const [index, group] of hand.entries()) {
                   // 卓の半径とカメラは、牌の列の幅（牌譜ごとに違う）に合わせて変わってよい。
                   const alongSeat =
@@ -173,7 +185,7 @@ test("initial tile positions along every seat stay centered across record widths
                   const expected = concealedTileX(
                     index,
                     index === 13,
-                    centeredRow.handLeft,
+                    handLeft,
                   );
                   assert.ok(
                     Math.abs(alongSeat - expected) < EPSILON,
@@ -240,7 +252,16 @@ test("viewed melds share the hand camera and scale with only added kans extendin
             (g) => g.userData.seat === seat && g.userData.kind !== "river",
           );
           const dimensions = tableDimensions(mode),
-            { scale } = placeOpponentRow(melds, dimensions);
+            { scale } = placeOpponentRow(
+              melds,
+              opponentRowSlot(
+                seat,
+                dimensions.opponentSlots,
+                dimensions,
+                melds,
+              ),
+              dimensions.opponentScale,
+            );
           let meldIndex = 0;
           for (const group of row) {
             assert.deepEqual(group.scale.toArray(), [scale, scale, scale]);
@@ -263,55 +284,91 @@ test("viewed melds share the hand camera and scale with only added kans extendin
   }
 });
 
-test("a seat whose melds outgrow the box of the other players' rows shrinks only its own tiles and keeps them in the box", () => {
-  const long = Array.from({ length: 4 }, () => makeMeld("DAIMINKAN", 3));
-  const meldsBySeat = [[], [makeMeld("PON", 1)], long, []];
-  const fixture = makeTileProjectionFixture(playerRowSpan(long));
+test("every other player's row keeps the opponent tile width up to four called melds, sits in one compact row from the seat's left start and only a longer row with kans shrinks into its range", () => {
+  const kans = Array.from({ length: 4 }, () => makeMeld("DAIMINKAN", 3)),
+    pons = Array.from({ length: 4 }, () => makeMeld("PON", 0));
+  const cases = [
+    [[], [makeMeld("PON", 2)], kans, []],
+    [[], pons, pons.slice(0, 3), pons],
+    [[], kans, [], kans],
+  ];
+  const fixture = makeTileProjectionFixture(playerRowSpan(kans));
   try {
-    for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
-      fixture.fit(width, height, mode, sidebar);
-      buildFrame(fixture, mode, meldsBySeat, 0, 2, true, false);
-      const d = tableDimensions(mode, playerRowSpan(long)),
-        center = PLAYER_ROW_CENTER * d.opponentScale,
-        half = (d.opponentRowWidth * d.opponentScale) / 2;
-      for (const [relativeSeat, seat] of SEATS.entries()) {
-        if (relativeSeat === 0) continue;
-        const melds = meldsBySeat[relativeSeat],
-          label = `${mode} ${width}x${height}, ${seat}`;
-        // 箱に収まる列（副露の無い列・ポン 1 つ）の牌は縮めない。縦の画面では、箱がいちばん長い列の幅なので縮めない。
-        const scale =
-          d.opponentScale *
-          Math.min(1, d.opponentRowWidth / playerRowSpan(melds));
-        const axis = local(seat, 1, 0);
-        const row = fixture.table.pieces.children.filter(
-          (g) =>
-            g.isGroup &&
-            g.userData.seat === seat &&
-            (g.userData.kind === "hand" || g.userData.kind === "meld"),
-        );
-        assert.equal(
-          row.length,
-          13 -
-            3 * melds.length +
-            Number(relativeSeat === 2) +
-            melds.reduce((n, m) => n + m.tiles.length, 0),
-        );
-        for (const group of row) {
-          assert.ok(
-            Math.abs(group.scale.x - scale) < EPSILON,
-            `${label}: a tile of the row has another size`,
+    for (const meldsBySeat of cases)
+      for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
+        fixture.fit(width, height, mode, sidebar);
+        buildFrame(fixture, mode, meldsBySeat, 0, 2, true, false);
+        const d = tableDimensions(mode);
+        for (const [relativeSeat, seat] of SEATS.entries()) {
+          if (relativeSeat === 0) continue;
+          const melds = meldsBySeat[relativeSeat],
+            slot = opponentRowSlot(seat, d.opponentSlots, d, meldsBySeat[1]),
+            rowLength = measurePlayerRowWidth(melds),
+            label = `${mode} ${width}x${height}, ${seat} with ${melds.length} melds`;
+          // 副露 4 つの列までは、どの席も他家の牌の幅のまま。槓で長くなった列だけ、範囲に収まるまで縮める。
+          const scale = Math.min(
+            d.opponentScale,
+            (slot.right - slot.left) / rowLength,
           );
-          const along = group.position.x * axis.x + group.position.y * axis.y,
-            sideways = Math.abs(Math.sin(group.rotation.z - axis.angle)) > 0.5,
-            reach = ((sideways ? 4 / 3 : 1) * group.scale.x) / 2;
-          assert.ok(
-            along - reach >= center - half - EPSILON &&
-              along + reach <= center + half + EPSILON,
-            `${label}: a tile leaves the box of the row`,
+          if (rowLength <= CALLED_ROW_WIDTH + EPSILON)
+            assert.ok(
+              Math.abs(scale - d.opponentScale) < EPSILON,
+              `${label}: a row of up to four called melds shrinks`,
+            );
+          const axis = local(seat, 1, 0);
+          const row = fixture.table.pieces.children.filter(
+            (g) =>
+              g.isGroup &&
+              g.userData.seat === seat &&
+              (g.userData.kind === "hand" || g.userData.kind === "meld"),
           );
+          assert.equal(
+            row.length,
+            13 -
+              3 * melds.length +
+              Number(relativeSeat === 2) +
+              melds.reduce((n, m) => n + m.tiles.length, 0),
+          );
+          let right = -Infinity;
+          for (const group of row) {
+            assert.ok(
+              Math.abs(group.scale.x - scale) < EPSILON,
+              `${label}: a tile of the row has another size`,
+            );
+            const along = group.position.x * axis.x + group.position.y * axis.y,
+              sideways =
+                Math.abs(Math.sin(group.rotation.z - axis.angle)) > 0.5,
+              reach = ((sideways ? 4 / 3 : 1) * group.scale.x) / 2;
+            assert.ok(
+              along - reach >= slot.left - EPSILON &&
+                along + reach <= slot.right + EPSILON,
+              `${label}: a tile leaves the range of the row`,
+            );
+            right = Math.max(right, along + reach);
+          }
+          // 手牌と副露を詰めた列は、副露 4 つの列が範囲の右の端で終わる所から始まり、範囲からはみ出す分だけ内へずれる。
+          const start = Math.max(
+              slot.left,
+              Math.min(
+                slot.right - CALLED_ROW_WIDTH * d.opponentScale,
+                (PLAYER_ROW_CENTER - measurePlayerRowWidth([]) / 2) *
+                  d.opponentScale,
+              ),
+            ),
+            end =
+              (Math.min(
+                Math.max(start / scale, slot.left / scale),
+                slot.right / scale - rowLength,
+              ) +
+                rowLength) *
+              scale;
+          if (melds.length)
+            assert.ok(
+              Math.abs(right - end) < EPSILON,
+              `${label}: the first meld ends at ${right.toFixed(3)}, not at ${end.toFixed(3)}`,
+            );
         }
       }
-    }
   } finally {
     fixture.dispose();
   }
@@ -327,7 +384,6 @@ test("only the seats whose player, last-discard mark or view changed are rebuilt
       viewSeat: 0,
       reveal: true,
       form: "modern",
-      labels: { draw: "Draw" },
       animateDraw: false,
     };
     assert.equal(fixture.layer.update(frame).rebuilt, true);
@@ -367,8 +423,15 @@ test("only the seats whose player, last-discard mark or view changed are rebuilt
       next.arrival,
       after.north.filter((group) => group.userData.kind === "hand").at(-1),
     );
-    assert.equal(next.annotations.length, 1);
-    assert.equal(next.annotations[0].group, next.arrival);
+    // 他家のツモ牌の下の卓面には、輪を置く。
+    const rings = fixture.table.pieces.children.filter(
+      (mesh) => mesh.geometry?.type === "RingGeometry",
+    );
+    assert.equal(rings.length, 1);
+    assert.deepEqual(
+      [rings[0].position.x, rings[0].position.y],
+      [next.arrival.position.x, next.arrival.position.y],
+    );
   } finally {
     fixture.dispose();
   }
@@ -458,7 +521,6 @@ test("each riichi seat alone has a stick lying on the centre display in the midd
               viewSeat,
               reveal: true,
               form: formOf(mode, sidebar),
-              labels: { draw: "Draw" },
               animateDraw: false,
             });
             center.updateMatrixWorld(true);
@@ -540,7 +602,6 @@ test("each riichi seat alone has a stick lying on the centre display in the midd
       viewSeat: 0,
       reveal: true,
       form: "modern",
-      labels: { draw: "Draw" },
       animateDraw: false,
     });
     assert.equal(sticks().length, 0);
@@ -576,7 +637,6 @@ test("seen from the camera, each riichi stick stays inside its slot", () => {
           viewSeat: 0,
           reveal: true,
           form: formOf(mode, sidebar),
-          labels: { draw: "Draw" },
           animateDraw: false,
         });
         center.updateMatrixWorld(true);
@@ -646,7 +706,6 @@ test("the red dot of each riichi stick is seen from the camera past the discards
           viewSeat: 0,
           reveal: true,
           form: formOf(mode, sidebar),
-          labels: { draw: "Draw" },
           animateDraw: false,
         });
         fixture.table.pieces.updateMatrixWorld(true);

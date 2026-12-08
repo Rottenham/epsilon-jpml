@@ -1,10 +1,12 @@
-/* PC: 手前の手牌の下に、操作を横一列に並べる。 */
-#epsilon-review-material .em-device[data-layout="desktop"] .em-playback {
+/* PC: 手前の手牌の下に、操作を横一列に並べる。再生の操作と設定のメニューの大きさは、縦の画面の解析の欄でも同じ規則にする。 */
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-playback {
   height: calc(62px * var(--em-pc-ui-scale));
   border-radius: 7px;
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-icon, .em-info > summary) {
   width: calc(62px * var(--em-pc-ui-scale));
   min-width: calc(62px * var(--em-pc-ui-scale));
@@ -12,15 +14,19 @@
   gap: calc(8px * var(--em-pc-ui-scale));
   border-radius: 6px;
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-icon[data-step] {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-icon[data-step] {
   width: calc(128px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   .em-icon.em-scenario-toggle {
   width: calc(128px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-action-label {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-action-label {
   display: inline;
   font-size: calc(22px * var(--em-pc-ui-scale));
   line-height: 1.2;
@@ -49,45 +55,53 @@
   display: none;
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-icon, .em-info > summary)
   svg {
   width: calc(28px * var(--em-pc-ui-scale));
   height: calc(28px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-round-trigger, .em-seat-trigger) {
   height: calc(62px * var(--em-pc-ui-scale));
   font-size: calc(22px * var(--em-pc-ui-scale));
   gap: calc(8px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-round-trigger {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-round-trigger {
   width: calc(126px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-seat-trigger {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-seat-trigger {
   width: calc(108px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-round-trigger, .em-seat-trigger, .em-round-menu, .em-seat-menu)
   svg {
   width: calc(18px * var(--em-pc-ui-scale));
   height: calc(18px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-round-menu {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-round-menu {
   width: calc(260px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-seat-menu {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-seat-menu {
   width: calc(280px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-round-menu, .em-seat-menu) {
   padding: calc(6px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-round-menu, .em-seat-menu)
   button {
   min-height: calc(62px * var(--em-pc-ui-scale));
@@ -95,34 +109,44 @@
   gap: calc(12px * var(--em-pc-ui-scale));
   font-size: calc(20px * var(--em-pc-ui-scale));
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-info-content {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-info-content {
   width: calc(340px * var(--em-pc-ui-scale));
   bottom: calc(70px * var(--em-pc-ui-scale));
   padding: calc(16px * var(--em-pc-ui-scale));
   font-size: calc(20px * var(--em-pc-ui-scale));
   line-height: 1.4;
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-decision-stats {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-decision-stats {
   font-size: inherit;
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-option-toggle {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-option-toggle {
   min-height: calc(62px * var(--em-pc-ui-scale));
   margin-bottom: calc(12px * var(--em-pc-ui-scale));
   font-size: calc(20px * var(--em-pc-ui-scale));
   line-height: 1.4;
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-option-check {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-option-check {
   width: calc(28px * var(--em-pc-ui-scale));
   height: calc(28px * var(--em-pc-ui-scale));
   min-width: calc(28px * var(--em-pc-ui-scale));
 }
 #epsilon-review-material
-  .em-device[data-layout="desktop"]
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
   :is(.em-info-content p, .em-info-content a, .em-position, .em-seek-label) {
   font-size: calc(16px * var(--em-pc-ui-scale));
   line-height: 1.5;
 }
-#epsilon-review-material .em-device[data-layout="desktop"] .em-timeline {
+#epsilon-review-material
+  .em-device:is([data-layout="desktop"], [data-panel="below"])
+  .em-timeline {
   height: calc(62px * var(--em-pc-ui-scale));
 }
 /* 小さい枠の Sidebar: 卓の左上の狭い空きに収まるよう、供託と本場は棒の絵を外して言葉と数だけにする。 */

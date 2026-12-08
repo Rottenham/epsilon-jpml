@@ -8,7 +8,6 @@ export type { SeatSlot } from "../../model/seats.ts";
 export interface TableLabels {
   readonly remaining: string;
   readonly loadingTiles: string;
-  readonly draw: string;
   /** 局の短い名前。 */
   readonly round: string;
   /** 東南西北の短い名前。 */

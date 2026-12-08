@@ -42,7 +42,8 @@ const LISTED = 3;
 
 /**
  * 候補欄に出す行を返す。上位 3 件と、上位に入らなかった実際の選択（本来の順位のまま、区切って末尾に出す）と、
- * 欄が収まらないときに実際の選択へ場所を譲る 3 番目の候補。
+ * 欄が収まらないときに外す 3 番目の候補（実際の選択が上位の外にあれば、その場所を実際の選択に譲る）。3 番目の候補が
+ * 実際の選択なら外さない。
  * もしもの比較の間は、実際の選択を出さない。実際の選択は元の局面での手で、もしもの局面の手ではないため。出さない分、比較の行で高くなった欄も画面に収まる。
  *
  * @param all 上位 3 件に絞らず、全部の候補を順位のまま返す。送れる欄に出すとき
@@ -61,5 +62,10 @@ export function listedCandidates(
   const outside = comparing
     ? null
     : (candidates.slice(LISTED).find((candidate) => candidate.chosen) ?? null);
-  return { top, outside, yielding: outside && top[LISTED - 1]! };
+  const third = top[LISTED - 1];
+  return {
+    top,
+    outside,
+    yielding: third && !third.chosen ? third : null,
+  };
 }

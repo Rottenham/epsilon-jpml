@@ -3,6 +3,8 @@ export const TILE_BASE_Z = 0.085;
 export const TILE_DEPTH = 0.61;
 /** 他家のツモ牌を、卓の上で持ち上げてから置くときのいちばん高い所（牌の底からの高さ）。 */
 export const DRAW_LIFT = 0.5;
+/** 牌面の字の板の幅と高さ（牌の幅が 1）。 */
+export const TILE_GLYPH = { width: 0.9, height: 1.2 } as const;
 /** 手前の手牌の牌を卓面から起こす角度（度）。牌面を、手牌を映すカメラへ向ける。 */
 export const HAND_TILE_TILT = 68;
 const handTilt = (HAND_TILE_TILT * Math.PI) / 180;

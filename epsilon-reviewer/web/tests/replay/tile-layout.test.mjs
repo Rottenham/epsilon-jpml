@@ -4,9 +4,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ADDED_KAN_REACH,
+  CALLED_ROW_WIDTH,
   concealedTileX,
   layoutPlayerRow,
   measurePlayerRowWidth,
+  opponentRowSlot,
   placeOpponentRow,
   PLAYER_ROW_CENTER,
   PLAYER_ROW_WIDTH,
@@ -15,6 +17,8 @@ import {
   riverRowCount,
 } from "../../src/features/replay/table/renderer/tileLayout.ts";
 import {
+  DESKTOP_OPPONENT_SHARE,
+  DESKTOP_RIVER_SHARE,
   local,
   tableDimensions,
 } from "../../src/features/replay/table/renderer/projection.ts";
@@ -362,114 +366,181 @@ test("upgrading a pon within multiple melds preserves every existing tile and th
   }
 });
 
-test("combined rows of every seat stay clear of neighboring hands and full rivers", () => {
+/** 他家の席 seat に副露 melds の列を置いたときの、手牌（ツモ牌を含む）と副露の牌の足元。 */
+function opponentFootprints(d, seat, melds, eastMelds, standing) {
+  const placed = placeOpponentRow(
+    melds,
+    opponentRowSlot(seat, d.opponentSlots, d, eastMelds),
+    d.opponentScale,
+  );
+  return [
+    ...handFootprints(
+      placed.row,
+      melds.length,
+      seat,
+      standing,
+      "after-draw",
+      placed,
+      d.opponentRadius,
+    ),
+    ...meldFootprints(placed.row, seat, placed, d.opponentRadius),
+  ];
+}
+
+test("rows of neighboring seats share the far corners without touching, stay off every river and keep their near ends beyond the near river edge", () => {
   for (const mode of ["desktop", "portrait"])
-    for (const riverRows of [3, 4])
-      for (const melds of MELD_ROWS) {
-        // 対局で最も広い列がこの列のときと、もっと広い列がほかにあるときの両方で確かめる。
-        for (const rowWidth of [playerRowSpan(melds), PLAYER_ROW_WIDTH]) {
-          const d = tableDimensions(mode, rowWidth, riverRows),
-            placed = placeOpponentRow(melds, d),
-            rivers = SEATS.flatMap((seat) => riverFootprints(seat, d)),
-            label = `${mode}, ${riverRows} river rows, row width ${rowWidth}`;
-          for (const standing of [false, true]) {
-            const rows = SEATS.flatMap((seat) => [
-              ...handFootprints(
-                placed.row,
-                melds.length,
-                seat,
-                standing,
-                "after-draw",
-                placed,
-                d.opponentRadius,
-              ),
-              ...meldFootprints(placed.row, seat, placed, d.opponentRadius),
-            ]);
-            assertSeparatedTiles(
-              rows,
-              `${label}: neighboring combined player rows`,
-            );
-            for (const tile of rows)
+    for (const riverRows of [3, 4]) {
+      const d = tableDimensions(mode, riverRows),
+        rivers = SEATS.flatMap((seat) => riverFootprints(seat, d)),
+        label = `${mode}, ${riverRows} river rows`;
+      for (const standing of [false, true]) {
+        for (const melds of MELD_ROWS)
+          for (const seat of ["west", "north", "east"]) {
+            const tiles = opponentFootprints(d, seat, melds, melds, standing),
+              row = `${label}, ${seat} row ${measurePlayerRowWidth(melds)}`;
+            for (const tile of tiles) {
               for (const river of rivers)
                 assert.equal(
                   boundsOverlap(tile, river),
                   false,
-                  `${label}: ${tile.seat} row enters a river`,
+                  `${row}: a tile enters a river`,
                 );
+              // 手前の左右の角は自家の手牌が画面で覆うので、上家と下家の列は手前の基準の牌の河の外の端より手前へ出ない。
+              assert.ok(
+                tile.minY >= -d.tableRiverOuter - EPSILON,
+                `${row}: a tile comes nearer than the near river edge`,
+              );
+            }
           }
-        }
+        // 奥の左の角は上家の手牌と対面の副露、奥の右の角は対面の手牌と下家の副露が分ける。
+        for (const a of MELD_ROWS)
+          for (const b of MELD_ROWS) {
+            const corners = [
+              [
+                opponentFootprints(d, "west", a, b, standing),
+                opponentFootprints(d, "north", b, [], standing),
+              ],
+              [
+                opponentFootprints(d, "north", a, b, standing),
+                opponentFootprints(d, "east", b, b, standing),
+              ],
+            ];
+            for (const [first, second] of corners)
+              for (const tile of first)
+                for (const other of second)
+                  assert.equal(
+                    boundsOverlap(tile, other),
+                    false,
+                    `${label}: rows ${measurePlayerRowWidth(a)} of ${tile.seat} and ${measurePlayerRowWidth(b)} of ${other.seat} touch in a corner`,
+                  );
+          }
       }
+    }
 });
 
-test("a desktop table keeps its size for every row width and shrinks only the tiles of a seat whose melds outgrow the box of the no-meld row", () => {
-  const bare = playerRowSpan([]);
-  for (const riverRows of [3, 4]) {
-    const base = tableDimensions("desktop", bare, riverRows);
-    assert.equal(base.riverRows, riverRows);
-    assert.equal(base.opponentRowWidth, bare);
-    assert.ok(base.opponentScale <= base.riverWidth);
-    // 箱の両端。左右の席の列の手前の端は、手前の河の外の端より先へ出ない。
-    const right = (PLAYER_ROW_CENTER + bare / 2) * base.opponentScale,
-      left = (PLAYER_ROW_CENTER - bare / 2) * base.opponentScale;
-    assert.ok(right <= base.riverOuter + EPSILON);
-    for (const melds of MELD_ROWS) {
-      const rowWidth = playerRowSpan(melds),
-        label = `row width ${rowWidth}`;
-      assert.deepEqual(
-        tableDimensions("desktop", rowWidth, riverRows),
-        base,
-        `${label}: a long row changed the table`,
+test("the other players' tiles keep one width that fits four called melds into the range of every seat, and only a longer row with kans shrinks into its range", () => {
+  for (const mode of ["desktop", "portrait"])
+    for (const riverRows of [3, 4]) {
+      const d = tableDimensions(mode, riverRows),
+        s = d.opponentScale,
+        label = `${mode}, ${riverRows} river rows`;
+      assert.equal(d.riverRows, riverRows);
+      assert.ok(s <= d.tableTile);
+      // どの席の範囲にも副露 4 つの列がこの幅のまま入る。縦の画面で基準の牌より小さい幅は、いちばん狭い範囲にちょうど
+      // 入る幅。横長の画面ではその幅より小さくして、範囲に牌 1 枚より広い余りを残す。
+      const spans = Object.values(d.opponentSlots).map(
+        (slot) => slot.right - slot.left,
       );
-      // 箱に収まる列の牌は縮めず、長い列の牌は箱の幅に収まるまで縮める。
-      const placed = placeOpponentRow(melds, base);
-      assert.ok(
-        Math.abs(
-          placed.scale - base.opponentScale * Math.min(1, bare / rowWidth),
-        ) < EPSILON,
-        `${label}: the tiles of a seat have another size`,
-      );
-      const tiles = [
-        ...handFootprints(
-          placed.row,
-          melds.length,
-          "south",
-          false,
-          "after-draw",
-          placed,
-        ),
-        ...meldFootprints(placed.row, "south", placed),
-      ];
-      for (const tile of tiles)
-        assert.ok(
-          tile.minX >= left - EPSILON && tile.maxX <= right + EPSILON,
-          `${label}: a tile leaves the box of the row`,
-        );
-      // 最初の副露の右端は、列の長さによらず箱の右端にある。
-      if (melds.length)
-        assert.ok(
-          Math.abs(Math.max(...tiles.map((tile) => tile.maxX)) - right) <
-            EPSILON,
-          `${label}: the first meld moved away from the right end of the box`,
-        );
-      const phone = tableDimensions("portrait", rowWidth, riverRows);
-      assert.equal(phone.opponentScale, phone.riverWidth);
-      assert.equal(placeOpponentRow(melds, phone).scale, phone.riverWidth);
+      assert.ok(Math.min(...spans) >= CALLED_ROW_WIDTH * s - EPSILON, label);
+      if (mode === "desktop")
+        assert.ok(Math.min(...spans) > (CALLED_ROW_WIDTH + 1) * s, label);
+      else if (s < d.tableTile)
+        assert.ok(Math.min(...spans) <= CALLED_ROW_WIDTH * s + 1e-6, label);
+      // 上家の副露と下家の手牌は手前の基準の牌の河の外の端まで、上家の手牌と下家の副露は奥の角の隣の列の外の端まで。
+      // 対面の列は、両隣の列の幅に入らない。
+      const outer = d.opponentRadius + (2 / 3) * s,
+        inner = d.opponentRadius - (2 / 3) * s,
+        { west, north, east } = d.opponentSlots;
+      assert.ok(Math.abs(west.right - d.tableRiverOuter) < EPSILON, label);
+      assert.ok(Math.abs(east.left + d.tableRiverOuter) < EPSILON, label);
+      assert.ok(Math.abs(west.left + outer) < EPSILON, label);
+      assert.ok(Math.abs(east.right - outer) < EPSILON, label);
+      assert.ok(north.right < inner && -north.left < inner, label);
+      for (const seat of ["west", "north", "east"]) {
+        const slot = d.opponentSlots[seat];
+        for (const melds of MELD_ROWS) {
+          const rowLength = measurePlayerRowWidth(melds),
+            placed = placeOpponentRow(melds, slot, s),
+            row = `${label}, ${seat} row ${rowLength}`;
+          assert.ok(
+            Math.abs(
+              placed.scale - Math.min(s, (slot.right - slot.left) / rowLength),
+            ) < EPSILON,
+            `${row}: the tiles have another size`,
+          );
+          if (rowLength <= CALLED_ROW_WIDTH + EPSILON)
+            assert.equal(placed.scale, s, `${row}: the tiles shrink`);
+          const tiles = [
+            ...handFootprints(
+              placed.row,
+              melds.length,
+              "south",
+              false,
+              "after-draw",
+              placed,
+            ),
+            ...meldFootprints(placed.row, "south", placed),
+          ];
+          for (const tile of tiles)
+            assert.ok(
+              tile.minX >= slot.left - EPSILON &&
+                tile.maxX <= slot.right + EPSILON,
+              `${row}: a tile leaves the range of the row`,
+            );
+          // 手牌と副露は間を詰めた 1 つの列で、副露 4 つの列が範囲の右の端で終わる所（席の左寄りの決まった所）から
+          // 始まる。範囲からはみ出す分だけ内へずれる。
+          const start = Math.max(
+              slot.left,
+              Math.min(
+                slot.right - CALLED_ROW_WIDTH * s,
+                (PLAYER_ROW_CENTER - measurePlayerRowWidth([]) / 2) * s,
+              ),
+            ),
+            left = Math.min(
+              Math.max(start / placed.scale, slot.left / placed.scale),
+              slot.right / placed.scale - rowLength,
+            );
+          assert.ok(
+            Math.abs(placed.row.handLeft - 0.5 - left) < EPSILON,
+            `${row}: the hand does not start the compact row`,
+          );
+          if (melds.length)
+            assert.ok(
+              Math.abs(
+                Math.max(...tiles.map((tile) => tile.maxX)) -
+                  (left + rowLength) * placed.scale,
+              ) < EPSILON,
+              `${row}: the first meld does not end the compact row`,
+            );
+        }
+      }
     }
-  }
-  // 河の 4 段目は、河の外の端を 1 段ぶんだけ外へ出す。他家の列と河の間は変わらない。
-  const beyondRiver = (d, mode) =>
-    d.opponentRadius -
-    (mode === "desktop" ? ADDED_KAN_REACH : 2 / 3) * d.opponentScale -
-    d.riverOuter;
+  // 河の 4 段目は、河の外の端を 1 段ぶんだけ外へ出す。他家の列の置き場所（横長の画面では、牌を縮める前の幅の列）と
+  // 河の間は変わらない。
   for (const mode of ["desktop", "portrait"]) {
-    const three = tableDimensions(mode, bare, 3),
-      four = tableDimensions(mode, bare, 4);
+    const three = tableDimensions(mode, 3),
+      four = tableDimensions(mode, 4),
+      share = mode === "desktop" ? DESKTOP_OPPONENT_SHARE : 1;
+    const beyondRiver = (d) =>
+      d.opponentRadius -
+      (ADDED_KAN_REACH * d.opponentScale) / share -
+      d.riverOuter;
     assert.ok(
       Math.abs(four.riverOuter - three.riverOuter - three.pitchY) < EPSILON,
       `${mode}: the fourth row moves the river edge by another distance`,
     );
     assert.ok(
-      Math.abs(beyondRiver(four, mode) - beyondRiver(three, mode)) < EPSILON,
+      Math.abs(beyondRiver(four) - beyondRiver(three)) < EPSILON,
       `${mode}: the fourth row changes the space between the river and the rows`,
     );
   }
@@ -477,11 +548,67 @@ test("a desktop table keeps its size for every row width and shrinks only the ti
 
 test("on the desktop table the added tile of an added kan stays a gap away from the outer edge of the river and a row without melds stays further away", () => {
   for (const riverRows of [3, 4]) {
-    const d = tableDimensions("desktop", playerRowSpan([]), riverRows);
+    const d = tableDimensions("desktop", riverRows);
     const inner = (reach) => d.opponentRadius - reach * d.opponentScale;
     assert.ok(inner(ADDED_KAN_REACH) - d.riverOuter >= 0.35 - EPSILON);
     assert.ok(inner(2 / 3) - d.riverOuter >= 1.35 - EPSILON);
   }
+});
+
+test("river tiles are smaller than the table tile and end where a river of table tiles would end, leaving room around the centre display, and landscape tables shrink the centre display and the rivers together about the centre while the rows keep their place", () => {
+  for (const mode of ["desktop", "portrait"])
+    for (const riverRows of [3, 4]) {
+      const d = tableDimensions(mode, riverRows),
+        portrait = tableDimensions("portrait", riverRows),
+        label = `${mode}, ${riverRows} river rows`;
+      assert.ok(d.riverWidth < d.tableTile, label);
+      assert.ok(
+        Math.abs(
+          d.riverRadius +
+            (riverRows - 1) * d.pitchY +
+            (2 / 3) * d.riverWidth -
+            d.riverOuter,
+        ) < EPSILON,
+        `${label}: the river does not end at its outer edge`,
+      );
+      // 縦の画面の河の外の端は、基準の牌で 3 段並べた河（中央の表示から 0.3 離す）の外の端。その分、1 段目と中央の
+      // 表示の間が空く。他家の列は、どの画面でもその外に置く。
+      const tableRiver =
+        portrait.centerWidth / 2 +
+        0.3 +
+        (4 / 3) * d.tableTile +
+        2 * (portrait.pitchY * (d.tableTile / portrait.riverWidth));
+      assert.ok(
+        Math.abs(d.tableRiverOuter - (riverRows - 3) * d.pitchY - tableRiver) <
+          EPSILON,
+        `${label}: the rows moved`,
+      );
+      // 横長の画面では、中央の表示と河を、縦の画面の形から卓の真ん中を中心に縮める。
+      const shrink =
+        mode === "desktop"
+          ? DESKTOP_RIVER_SHARE / (portrait.riverWidth / d.tableTile)
+          : 1;
+      assert.ok(shrink <= 1, label);
+      assert.ok(
+        Math.abs(d.riverWidth - portrait.riverWidth * shrink) < EPSILON &&
+          Math.abs(d.centerWidth - portrait.centerWidth * shrink) < EPSILON &&
+          Math.abs(d.riverRadius - portrait.riverRadius * shrink) < EPSILON,
+        `${label}: the centre display and the rivers do not shrink together`,
+      );
+      assert.ok(
+        Math.abs(
+          d.riverOuter -
+            (riverRows - 3) * d.pitchY -
+            (portrait.riverOuter - (riverRows - 3) * portrait.pitchY) * shrink,
+        ) < EPSILON,
+        `${label}: the river moved its outer edge`,
+      );
+      assert.ok(
+        d.riverRadius - (2 / 3) * d.riverWidth - d.centerWidth / 2 >
+          0.3 * shrink,
+        `${label}: the river crowds the centre display`,
+      );
+    }
 });
 
 test("a river keeps three rows until its nineteenth tile opens a fourth", () => {

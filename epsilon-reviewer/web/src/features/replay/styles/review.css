@@ -221,7 +221,7 @@
   margin-top: 4px;
   border-top: 1px dashed var(--em-outline);
 }
-/* 実際の選択まで並べると候補欄が収まらないとき（data-tight）は、3 番目の候補を外して、実際の選択をその場所に出す。
+/* 候補欄が収まらないとき（data-tight）は、3 番目の候補を外す（実際の選択が上位の外にあれば、その場所に出す）。
    見出しの件数も、外した後の数にする。 */
 #epsilon-review-material .em-action-candidates[data-tight] .is-yielding,
 #epsilon-review-material

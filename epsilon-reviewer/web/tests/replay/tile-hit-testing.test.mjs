@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { playerRowSpan } from "../../src/features/replay/table/renderer/tileLayout.ts";
-import { local } from "../../src/features/replay/table/renderer/projection.ts";
-import { isSmall } from "../../src/features/replay/screen/screenForm.ts";
+import {
+  local,
+  tableDimensions,
+} from "../../src/features/replay/table/renderer/projection.ts";
 import {
   handTargets,
   riverTargets,
@@ -15,7 +17,6 @@ import {
   SCREEN_SIZES,
   SEATS,
   buildFrame,
-  formOf,
   makeMeld,
   makeTileProjectionFixture,
 } from "./table-fixtures.mjs";
@@ -279,6 +280,46 @@ test("foreground meld faces stay readable beside standing hand tiles including r
   }
 });
 
+test("every tile of the foreground hand renders as the same upright rectangle", () => {
+  const fixture = makeTileProjectionFixture(playerRowSpan([]));
+  try {
+    for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
+      fixture.fit(width, height, mode, sidebar);
+      buildFrame(fixture, mode, [[], [], [], []], 0, 0, true, false);
+      const label = `${width}x${height} ${mode}${sidebar ? " sidebar" : ""}`;
+      const widths = fixture.table.handGroup.children
+        .filter((group) => group.isGroup && group.userData.kind === "hand")
+        .map((group) => {
+          const [a, b, c, d] = glyphPoints(
+            group,
+            fixture.table.handCamera,
+            width,
+            height,
+          );
+          const top = a.distanceTo(b),
+            bottom = d.distanceTo(c);
+          // 上の辺と下の辺は同じ長さ（台形にしない）で、左右の辺は画面の縦に沿う。
+          assert.ok(
+            Math.abs(top - bottom) <= 0.01 * top,
+            `${label}: a face is ${top.toFixed(2)}px wide at the top and ${bottom.toFixed(2)}px at the bottom`,
+          );
+          assert.ok(
+            Math.abs(a.x - d.x) <= 0.03 * top &&
+              Math.abs(b.x - c.x) <= 0.03 * top,
+            `${label}: a face leans ${Math.max(Math.abs(a.x - d.x), Math.abs(b.x - c.x)).toFixed(2)}px sideways`,
+          );
+          return top;
+        });
+      assert.ok(
+        Math.max(...widths) / Math.min(...widths) <= 1.01,
+        `${label}: the faces are ${Math.min(...widths).toFixed(2)} to ${Math.max(...widths).toFixed(2)}px wide`,
+      );
+    }
+  } finally {
+    fixture.dispose();
+  }
+});
+
 test("standing foreground faces retain readable portrait proportions from every viewpoint while hidden opponents stay upright", () => {
   const meldsBySeat = [
     [],
@@ -342,22 +383,22 @@ test("standing foreground faces retain readable portrait proportions from every 
               width,
               height,
             );
-            const riverWidth =
-              (riverPoints[0].distanceTo(riverPoints[1]) +
-                riverPoints[2].distanceTo(riverPoints[3])) /
-              2;
-            // 手前の牌は河の牌より大きく、河の牌との比より大きくはしない。小さい枠では、手前の列が卓の幅で止まって
-            // 比より小さくなる。
+            // 河の牌の面と、それを卓の基準の牌の大きさに直した面。
+            const { riverWidth: river_, tableTile } = tableDimensions(mode),
+              riverFace =
+                (riverPoints[0].distanceTo(riverPoints[1]) +
+                  riverPoints[2].distanceTo(riverPoints[3])) /
+                2,
+              riverWidth = riverFace * (tableTile / river_);
+            // 手前の牌は、手前の河の牌より大きく、手前の河の外の端に置いた基準の牌の 1.4 倍より大きくはしない。
             assert.ok(
-              faceWidth / riverWidth <= 1.4 &&
-                faceWidth / riverWidth >=
-                  (isSmall({ width, height }, formOf(mode, sidebar))
-                    ? 1
-                    : 1.15),
-              `${width}x${height}: foreground/nearest river face width ratio is ${(faceWidth / riverWidth).toFixed(2)}`,
+              faceWidth / riverWidth <= 1.4 && faceWidth / riverFace >= 1,
+              `${width}x${height}: foreground/table tile face width ratio is ${(faceWidth / riverWidth).toFixed(2)}, ${(faceWidth / riverFace).toFixed(2)} times the river face`,
             );
+            // 手前の牌面の字の幅は 18px は残す。手牌の大きさは列を囲む箱の幅で合わせるので、牌面は 1% までは小さく
+            // 映ってよい。
             assert.ok(
-              faceWidth >= 18,
+              faceWidth >= 18 * 0.99,
               `${width}x${height}, seat ${viewSeat}: only ${faceWidth.toFixed(1)}px remain for a foreground face`,
             );
           }

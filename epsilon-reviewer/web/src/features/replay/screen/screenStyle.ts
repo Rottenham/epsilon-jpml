@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
-import { drawLabelFont } from "./drawLabel.ts";
 import {
   barForm,
+  isPanel,
   isSmall,
+  REVIEW_PLACE,
   sidebarWidth,
   uiScale,
   type BarForm,
@@ -26,6 +27,7 @@ const HUD: Readonly<
     inset: 12,
   },
   modern: { tile: ({ width }) => Math.round(width / 30), inset: 12 },
+  portraitSidebar: { tile: () => 23, inset: 10 },
   portrait: { tile: () => 23, inset: 10 },
 };
 
@@ -43,12 +45,15 @@ export interface ScreenAttributes {
   readonly "data-small": true | undefined;
   /** Modern の操作バーの形。操作バーを卓に重ねない形では付けない。 */
   readonly "data-bar": BarForm | undefined;
+  /** 解析の欄を置く所（side は卓の右、below は卓の下）。欄の無い形では付けない。 */
+  readonly "data-panel": "side" | "below" | undefined;
 }
 
 export function screenAttributes({ form, frame }: Screen): ScreenAttributes {
   return {
     "data-small": isSmall(frame, form) || undefined,
     "data-bar": form === "modern" ? barForm(frame) : undefined,
+    "data-panel": isPanel(REVIEW_PLACE[form]) ? REVIEW_PLACE[form] : undefined,
   };
 }
 
@@ -79,6 +84,5 @@ export function screenVariables({ form, frame }: Screen): CSSProperties {
     "--em-dora-unit": String(dora),
     "--em-dora-width": `${tile * 5 + DORA_SPACING * dora}px`,
     "--em-hud-inset": `${hud.inset * scale}px`,
-    "--em-draw-font": `${drawLabelFont(scale, form)}px`,
   } as CSSProperties;
 }

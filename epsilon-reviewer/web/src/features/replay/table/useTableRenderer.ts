@@ -62,7 +62,6 @@ export function useTableRenderer(
     () => ({
       remaining: t("replay.remaining"),
       loadingTiles: t("replay.loadingTiles"),
-      draw: t("replay.draw"),
       round: roundName(round, t, true),
       winds: [0, 1, 2, 3].map((wind) => windName(wind, t, true)),
     }),

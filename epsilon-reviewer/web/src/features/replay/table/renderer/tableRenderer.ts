@@ -53,16 +53,12 @@ export function createTableRenderer(
   presentation.className = "em-physical-canvas";
   presentation.setAttribute("aria-hidden", "true");
   root.prepend(presentation);
-  const overlay = document.createElement("div");
-  overlay.className = "em-scene-labels";
-  overlay.setAttribute("aria-hidden", "true");
-  board.append(overlay);
 
   const table = createTableScene(renderer);
   const composition = createComposition(table, rowWidth, riverRows);
-  const annotations = createLabels(host, table, composition);
+  const labels = createLabels(host, table, composition);
   const textures = loadTileTextures(renderer, schedule, reportError);
-  const tiles = createTileLayer(overlay, table, textures, rowWidth, riverRows);
+  const tiles = createTileLayer(table, textures, rowWidth, riverRows);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let current: TableFrame | null = null;
   let tileFrame: TileFrame | null = null;
@@ -127,7 +123,6 @@ export function createTableRenderer(
         emitTargets();
       }
     }
-    annotations.animate();
     // 描く間だけ、卓の枠に合わせてある投影を、枠の外まで広げた canvas に合わせる。
     const narrow = [table.camera, table.handCamera].map((camera) =>
       widenProjection(camera, width, height, current!.bleed),
@@ -178,6 +173,10 @@ export function createTableRenderer(
     );
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.setSize(sceneWidth, sceneHeight, false);
+    // 牌はドラ表示（供託・本場を含む）の矩形に入れない。大きさは画面に置かれた要素から測る。上家と下家の名札は、
+    // 卓の枠の外に見えている所（絵を描き足す幅と同じ）まで使える。
+    const hudRect = host.dora.getBoundingClientRect(),
+      boardRect = board.getBoundingClientRect();
     writeAnchors(
       composition.fit(
         width,
@@ -185,6 +184,18 @@ export function createTableRenderer(
         current.form,
         host.playback()?.offsetHeight ?? 0,
         current.uiScale,
+        hudRect.width && hudRect.height
+          ? {
+              left: hudRect.x - boardRect.x,
+              width: hudRect.width,
+              height: hudRect.height,
+            }
+          : null,
+        {
+          left,
+          right,
+          tag: labels.sideTagRoom(current.form, current.uiScale),
+        },
       ),
     );
     board.setAttribute("aria-busy", String(textures.pending > 0));
@@ -203,7 +214,7 @@ export function createTableRenderer(
       );
       return;
     }
-    const frame = tiles.update(current);
+    const frame = tiles.update(current, anchors!.slots);
     tileFrame = frame;
     if (frame.rebuilt) {
       // 前のツモ牌がまだ届く途中なら、届いた位置に置く。その席を作り直したなら、その牌はもう消えている。
@@ -211,17 +222,14 @@ export function createTableRenderer(
       arrival = frame.arrival;
       arrivalStart = performance.now();
     }
-    for (const annotation of frame.annotations)
-      if (annotation.element.textContent !== current.labels.draw)
-        annotation.element.textContent = current.labels.draw;
     watchOverlays();
-    annotations.update(
+    labels.update(
       width,
       height,
       current.form,
       current.uiScale,
       anchors!.handTop,
-      frame.annotations,
+      anchors!.slots,
     );
     table.paintDisplay(current);
     render();
@@ -319,7 +327,6 @@ export function createTableRenderer(
       renderer.dispose();
       renderer.forceContextLoss();
       presentation.remove();
-      overlay.remove();
       delete root.dataset.ready;
     },
   };

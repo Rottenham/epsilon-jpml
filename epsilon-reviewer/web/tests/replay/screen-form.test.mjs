@@ -6,18 +6,21 @@ import {
   LAYOUT_OF,
   MINIMUM_UI_SCALE,
   MODERN_SIDE,
+  REVIEW_PLACE,
   SMALLEST_SCALED_FRAME,
   barForm,
+  isBelow,
+  isPanel,
   isSmall,
   screenForm,
   screenFrame,
   sidebarWidth,
   uiScale,
 } from "../../src/features/replay/screen/screenForm.ts";
-import { drawLabelFont } from "../../src/features/replay/screen/drawLabel.ts";
 import {
   DORA_REFERENCE_TILE,
   DORA_SPACING,
+  screenAttributes,
   screenVariables,
 } from "../../src/features/replay/screen/screenStyle.ts";
 import { DORA_STYLE } from "./table-fixtures.mjs";
@@ -45,21 +48,53 @@ const PHONE_PORTRAIT = [
   { width: 680, height: 900 },
 ];
 
-test("a phone held in landscape takes the same form as a PC and only a tall narrow screen takes the portrait form", () => {
+test("a phone held in landscape takes the same form as a PC and only a tall narrow screen takes a portrait form, chosen by the table style", () => {
   for (const viewport of [...PHONE_LANDSCAPE, ...PC])
     for (const style of STYLES) {
       const form = screenForm(viewport, style);
       assert.equal(form, style, `${viewport.width}x${viewport.height}`);
       assert.equal(LAYOUT_OF[form], "desktop");
     }
-  for (const viewport of PHONE_PORTRAIT)
-    for (const style of STYLES) {
-      assert.equal(screenForm(viewport, style), "portrait");
-      assert.equal(isSmall(viewport, "portrait"), false);
-      assert.equal(uiScale(viewport, "portrait"), 1);
+  for (const viewport of PHONE_PORTRAIT) {
+    assert.equal(screenForm(viewport, "sidebar"), "portraitSidebar");
+    assert.equal(screenForm(viewport, "modern"), "portrait");
+    for (const form of ["portraitSidebar", "portrait"]) {
+      assert.equal(LAYOUT_OF[form], "portrait");
+      assert.equal(isSmall(viewport, form), false);
+      assert.equal(uiScale(viewport, form), 1);
     }
+  }
   assert.equal(screenForm({ width: 681, height: 900 }, "modern"), "modern");
   assert.equal(screenForm({ width: 600, height: 600 }, "sidebar"), "sidebar");
+});
+
+test("the Sidebar style keeps the review panel beside the table on a wide screen and below it on a phone held upright, and the Modern style keeps none", () => {
+  const places = {
+    sidebar: ["side", "side"],
+    modern: ["table", undefined],
+    portraitSidebar: ["below", "below"],
+    portrait: ["list", undefined],
+  };
+  for (const [form, [place, panel]] of Object.entries(places)) {
+    assert.equal(REVIEW_PLACE[form], place, form);
+    assert.equal(isPanel(REVIEW_PLACE[form]), panel !== undefined, form);
+    assert.equal(
+      isBelow(REVIEW_PLACE[form]),
+      LAYOUT_OF[form] === "portrait",
+      form,
+    );
+    const viewport =
+      LAYOUT_OF[form] === "portrait"
+        ? { width: 390, height: 844 }
+        : { width: 1920, height: 1080 };
+    assert.equal(
+      screenAttributes({ form, frame: screenFrame(viewport, form) })[
+        "data-panel"
+      ],
+      panel,
+      form,
+    );
+  }
 });
 
 test("the frame of a low screen widens past 16:9 up to the smallest scaled frame and its parts stop shrinking at the floor", () => {
@@ -76,7 +111,6 @@ test("the frame of a low screen widens past 16:9 up to the smallest scaled frame
         Math.abs(uiScale(frame, style) - MINIMUM_UI_SCALE) < 1e-3,
         label,
       );
-      assert.equal(drawLabelFont(uiScale(frame, style), style), 11, label);
     }
   for (const viewport of PC)
     for (const style of STYLES) {
@@ -87,10 +121,6 @@ test("the frame of a low screen widens past 16:9 up to the smallest scaled frame
         frame.width / DESKTOP_REFERENCE_WIDTH,
       );
     }
-  // 枠の幅が 1296px 以上なら、ツモ牌のラベルの字は 14px のまま。
-  for (const width of [1296, 1365, 1920])
-    assert.equal(drawLabelFont(width / DESKTOP_REFERENCE_WIDTH, "modern"), 14);
-  assert.equal(drawLabelFont(1, "portrait"), 11);
 });
 
 test("the Sidebar column keeps its scaled width on a PC and leaves a table wider than it is tall on a phone held in landscape", () => {

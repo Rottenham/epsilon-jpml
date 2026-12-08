@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { FRAMINGS } from "../../src/features/replay/table/renderer/framing.ts";
+import { TAG_ROOM } from "../../src/features/replay/table/renderer/nameTags.ts";
 import {
   playerRowSpan,
   RIVER_ROW_TILES,
@@ -9,17 +10,12 @@ import {
 import {
   projectPoint,
   screenBounds,
+  tableDimensions,
 } from "../../src/features/replay/table/renderer/projection.ts";
-import {
-  DRAW_LABEL_EDGE,
-  DRAW_LABEL_GAP,
-  drawLabelHeight,
-} from "../../src/features/replay/screen/drawLabel.ts";
 import {
   CANDIDATE_COLUMN_RIGHT,
   DESKTOP_REFERENCE_WIDTH,
   MODERN_SIDE,
-  isSmall,
   uiScale,
 } from "../../src/features/replay/screen/screenForm.ts";
 import {
@@ -31,11 +27,13 @@ import { meld } from "./fixtures.mjs";
 import {
   DESKTOP_BAR,
   EPSILON,
+  PORTRAIT_BAR,
   SCREEN_SIZES,
   VARIANTS,
   buildFrame,
   formOf,
   makeMeld,
+  makeProjectionSnapshot,
   makeTileProjectionFixture,
 } from "./table-fixtures.mjs";
 
@@ -272,7 +270,7 @@ test("a desktop frame of any size shows the same picture, scaled with the frame"
   }
 });
 
-test("the label of the drawn tile fits below the foreground hand, above the Modern bar and inside the table", () => {
+test("the Sidebar leaves room for the own name tag below the foreground tiles, and the Modern bar keeps its scaled distance from the hand", () => {
   for (const melds of [
     [],
     [makeMeld("PON", 0), makeMeld("CHI", 0)],
@@ -296,24 +294,27 @@ test("the label of the drawn tile fits below the foreground hand, above the Mode
           true,
           false,
         );
-        // 手前の手牌の牌はどれも同じ高さに立つ。ラベルは、牌の下の端から決まった間を空けて置く。
         const tiles = fixture.table.handGroup.children
-            .filter((g) => g.isGroup && g.userData.kind === "hand")
-            .map((g) =>
-              screenBounds([g], fixture.table.handCamera, width, height),
-            ),
-          labelBottom =
-            Math.max(...tiles.map((box) => box.y + box.h)) +
-            DRAW_LABEL_GAP +
-            drawLabelHeight(uiScale({ width, height }, form), form);
-        assert.ok(
-          labelBottom <=
-            (sidebar ? height - DRAW_LABEL_EDGE : controls.y) + EPSILON,
-          `${width}x${height}, ${form}, ${melds.length} melds: the label of the drawn tile ends ${labelBottom.toFixed(2)}px down`,
-        );
-        // 副露の無い手牌では牌が大きく、ラベルは手牌の箱の中に収まる。PC の枠では、操作バーとの間は縮尺どおりのまま。
-        if (sidebar || melds.length > 0 || isSmall({ width, height }, form))
+          .filter((g) => g.isGroup)
+          .map((g) =>
+            screenBounds([g], fixture.table.handCamera, width, height),
+          );
+        const tileBottom = Math.max(...tiles.map((box) => box.y + box.h)),
+          label = `${width}x${height}, ${form}, ${melds.length} melds`;
+        // Sidebar の自家の名札は、手前の牌の下に、その上の「リーチ」の文字ごと入る。
+        if (sidebar) {
+          assert.ok(
+            height - tileBottom >=
+              TAG_ROOM * uiScale({ width, height }, form) - 0.5,
+            `${label}: ${(height - tileBottom).toFixed(2)}px are left below the foreground tiles`,
+          );
           continue;
+        }
+        assert.ok(
+          tileBottom <= controls.y + EPSILON,
+          `${label}: the foreground tiles reach under the bar`,
+        );
+        // Modern の操作バーは、手前の手牌の囲みから縮尺どおりの間だけ離す。
         const row = screenBounds(
           [fixture.composition.handEnvelope],
           fixture.table.handCamera,
@@ -321,17 +322,118 @@ test("the label of the drawn tile fits below the foreground hand, above the Mode
           height,
         );
         assert.ok(
-          Math.abs(
-            controls.y -
-              (row.y + row.h) -
-              FRAMINGS.modern.bar.gap * uiScale({ width, height }, form),
-          ) < 1e-6,
-          `${width}x${height}: the bar leaves its scaled distance to a closed hand`,
+          controls.y - (row.y + row.h) >=
+            FRAMINGS.modern.bar.gap * uiScale({ width, height }, form) - 1e-6,
+          `${width}x${height}, ${melds.length} melds: the bar comes closer to the hand than its scaled distance`,
         );
       }
     } finally {
       fixture.dispose();
     }
+  }
+});
+
+/**
+ * 画面の大きさに合わせたドラ表示（供託・本場を含む）の箱と、操作バーの高さと、部品の縮尺。横長の形では 1920×1080 の
+ * ドラ表示と同じ形の箱を縮尺に合わせて左上に、縦の形では 360〜390 px 幅の画面のドラ表示の箱を左上に置く。
+ */
+function hudOf(width, height, mode, sidebar) {
+  if (mode !== "desktop")
+    return {
+      hud: { left: 10, width: 126, height: 58 },
+      bar: PORTRAIT_BAR.height,
+      scale: 1,
+    };
+  const scale = uiScale({ width, height }, formOf(mode, sidebar));
+  return {
+    hud: { left: 12 * scale, width: 256 * scale, height: 104 * scale },
+    bar: DESKTOP_BAR.height * scale,
+    scale,
+  };
+}
+
+test("no tile of the other players' rows enters the dora display, with or without four called melds", () => {
+  const pons = Array.from({ length: 4 }, () => makeMeld("PON", 0));
+  for (const meldsBySeat of [
+    [[], [], [], []],
+    [pons, pons, pons, pons],
+  ]) {
+    const fixture = makeTileProjectionFixture(playerRowSpan(meldsBySeat[0]));
+    try {
+      for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
+        const form = formOf(mode, sidebar),
+          { hud, bar, scale } = hudOf(width, height, mode, sidebar);
+        const anchors = fixture.composition.fit(
+          width,
+          height,
+          form,
+          bar,
+          scale,
+          hud,
+        );
+        const d = tableDimensions(mode);
+        for (const seat of ["west", "north", "east"]) {
+          const slot = anchors.slots[seat],
+            full = d.opponentSlots[seat];
+          assert.ok(
+            slot.left >= full.left - EPSILON &&
+              slot.right <= full.right + EPSILON,
+            `${width}x${height} ${form}: the ${seat} range grows`,
+          );
+        }
+        fixture.layer.update(
+          {
+            snapshot: makeProjectionSnapshot(meldsBySeat, 1),
+            event: { eventType: "tsumo", actor: 1 },
+            viewSeat: 0,
+            reveal: true,
+            form,
+            animateDraw: false,
+          },
+          anchors.slots,
+        );
+        const margin = 2 * scale;
+        for (const group of fixture.table.pieces.children.filter(
+          (g) => g.isGroup && ["hand", "meld"].includes(g.userData.kind),
+        )) {
+          const box = screenBounds(
+            [group],
+            fixture.table.camera,
+            width,
+            height,
+          );
+          assert.ok(
+            box.x >= hud.left + hud.width + margin ||
+              box.y >= anchors.hudTop + hud.height + margin ||
+              box.x + box.w <= hud.left - margin,
+            `${width}x${height} ${form}, ${meldsBySeat[1].length} melds: a ${group.userData.seat} tile at ${box.x.toFixed(0)},${box.y.toFixed(0)} enters the dora display`,
+          );
+        }
+      }
+    } finally {
+      fixture.dispose();
+    }
+  }
+});
+
+test("on portrait screens the dora display sits above the table and leaves the table size as it is", () => {
+  const fixture = makeTileProjectionFixture();
+  try {
+    for (const [width, height, mode, sidebar] of SCREEN_SIZES.filter(
+      ([, , mode]) => mode === "portrait",
+    )) {
+      const form = formOf(mode, sidebar),
+        { hud, bar, scale } = hudOf(width, height, mode, sidebar);
+      fixture.composition.fit(width, height, form, bar, scale);
+      const bare = fixture.table.camera.position.clone();
+      fixture.composition.fit(width, height, form, bar, scale, hud);
+      assert.ok(
+        fixture.table.camera.position.distanceTo(bare) < EPSILON,
+        `${width}x${height} ${form}: the dora display shrinks the table`,
+      );
+    }
+  } finally {
+    fixture.dispose();
   }
 });
 
@@ -470,7 +572,132 @@ test("a record-wide measured row contains every draw and later call without movi
   }
 });
 
-test("the desktop hand stays right below the table with the near river just beyond it, also in tall windows and with a fourth river row", () => {
+test("on landscape tables the opposite hand looks a little smaller than the opposite river and at least 0.4 as wide as the foreground hand, and portrait tables keep the opposite hand as wide as its river", () => {
+  const fixture = makeTileProjectionFixture(playerRowSpan([]));
+  const center = new THREE.Vector3();
+  try {
+    for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
+      fixture.fit(width, height, mode, sidebar);
+      buildFrame(fixture, mode, [[], [], [], []], 0, -1, true, false);
+      // 隣り合う 2 枚の牌の中心の間（牌の幅に比例する）を、画面の上で比べる。
+      const pitch = (groups, camera, first = 6) => {
+        const [a, b] = [groups[first], groups[first + 1]].map((group) => {
+          group.updateWorldMatrix(true, false);
+          return projectPoint(
+            center.setFromMatrixPosition(group.matrixWorld),
+            camera,
+            width,
+            height,
+          );
+        });
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      const pieces = (parent, kind, seat) =>
+        parent.children.filter(
+          (g) =>
+            g.isGroup && g.userData.kind === kind && g.userData.seat === seat,
+        );
+      const own = pitch(
+          pieces(fixture.table.handGroup, "hand", "south"),
+          fixture.table.handCamera,
+        ),
+        opposite = pitch(
+          pieces(fixture.table.pieces, "hand", "north"),
+          fixture.table.camera,
+        ),
+        river = pitch(
+          pieces(fixture.table.pieces, "river", "north"),
+          fixture.table.camera,
+          1,
+        ),
+        label = `${width}x${height} ${mode}`;
+      const [low, high] = mode === "desktop" ? [0.72, 0.9] : [0.9, 1.1];
+      assert.ok(
+        opposite / river >= low && opposite / river <= high,
+        `${label}: the opposite hand is ${(opposite / river).toFixed(2)} times as wide as its river`,
+      );
+      // 手前の手牌は対面の手牌から決めた大きさまで。横長の画面では上家と下家の列の線の内に収まる大きさに、縦の画面では
+      // 画面の幅に止まるので、手前の牌はその比の大きさより小さいことがある。
+      assert.ok(
+        opposite / own >= 0.4,
+        `${label}: the opposite hand is ${(opposite / own).toFixed(3)} times as wide as the foreground hand`,
+      );
+    }
+  } finally {
+    fixture.dispose();
+  }
+});
+
+test("on landscape tables both ends of the foreground row stay at least half a foreground tile inside the lines of the side rows carried down to the foreground hand, unless the faces would become unreadable", () => {
+  const center = new THREE.Vector3();
+  for (const rows of [
+    [],
+    Array.from({ length: 4 }, () => makeMeld("PON", 0)),
+  ]) {
+    const fixture = makeTileProjectionFixture(playerRowSpan(rows));
+    try {
+      for (const [width, height, mode, sidebar] of SCREEN_SIZES) {
+        if (mode !== "desktop") continue;
+        fixture.fit(width, height, mode, sidebar);
+        buildFrame(fixture, mode, [rows, [], [], []], 0, -1, true, false);
+        const pieces = (parent, seat) =>
+          parent.children.filter(
+            (g) =>
+              g.isGroup &&
+              g.userData.seat === seat &&
+              (g.userData.kind === "hand" || g.userData.kind === "meld"),
+          );
+        const at = (group, camera) => {
+          group.updateWorldMatrix(true, false);
+          return projectPoint(
+            center.setFromMatrixPosition(group.matrixWorld),
+            camera,
+            width,
+            height,
+          );
+        };
+        const own = pieces(fixture.table.handGroup, "south"),
+          boxes = own.map((g) =>
+            screenBounds([g], fixture.table.handCamera, width, height),
+          ),
+          left = Math.min(...boxes.map((b) => b.x)),
+          right = Math.max(...boxes.map((b) => b.x + b.w)),
+          top = Math.min(...boxes.map((b) => b.y));
+        // 手前の牌 1 枚の幅。手前の手牌は正面から映るので、牌の矩形の幅が牌の幅になる。
+        const pitch = screenBounds(
+          [own.find((g) => g.userData.kind === "hand")],
+          fixture.table.handCamera,
+          width,
+          height,
+        ).w;
+        // 上家と下家の手牌の牌は列の真ん中の線の上に置くので、その両端の牌を通る直線を手前の手牌の上の端まで延ばす。
+        const lineAt = (seat) => {
+          const points = pieces(fixture.table.pieces, seat)
+            .filter((g) => g.userData.kind === "hand")
+            .map((g) => at(g, fixture.table.camera))
+            .sort((a, b) => a.y - b.y);
+          const [a, b] = [points[0], points.at(-1)];
+          return a.x + ((b.x - a.x) * (top - a.y)) / (b.y - a.y);
+        };
+        const label = `${width}x${height}${sidebar ? " sidebar" : ""}, ${rows.length} melds`;
+        // 小さい画面では、手前の牌面の字の幅を 18px は残す（字の板は牌の幅の 0.9）。
+        if (pitch * 0.9 <= 18.5) continue;
+        assert.ok(
+          left - lineAt("west") >= 0.45 * pitch,
+          `${label}: the foreground row starts ${((left - lineAt("west")) / pitch).toFixed(2)} tiles inside the left row`,
+        );
+        assert.ok(
+          lineAt("east") - right >= 0.45 * pitch,
+          `${label}: the foreground row ends ${((lineAt("east") - right) / pitch).toFixed(2)} tiles inside the right row`,
+        );
+      }
+    } finally {
+      fixture.dispose();
+    }
+  }
+});
+
+test("the desktop hand stays right below the table, which ends where the side rows may reach, with the near river beyond it, also in tall windows and with a fourth river row", () => {
   const rows = [
     [],
     [makeMeld("PON", 0)],
@@ -527,16 +754,17 @@ test("the desktop hand stays right below the table with the near river just beyo
               .filter((g) => g.isGroup)
               .map((g) => screenBounds([g], handCamera, width, height).y),
           );
-          // 余った高さは卓と手牌の間に入らない。背の高い画面でも、手牌は卓のすぐ下にある。
+          // 余った高さは卓と手牌の間に入らない。背の高い画面でも、手牌は卓のすぐ下にある。卓の手前の端は上家と下家の
+          // 列を置ける範囲の手前の端で、副露 4 つの列はそこまで届く。
           const below = handTop - bottom(tiles);
           assert.ok(
-            below >= 6 && below <= 30,
+            below >= 6 && (melds.length < 4 || below <= 30),
             `${label}: ${below.toFixed(2)}px separate the table and the hand`,
           );
-          // 左右の席の列は手前の河より手前へ出ないので、河の最後の段のすぐ下に手牌が来る。
+          // 手前の河は、左右の席の列を置ける範囲の手前の端より奥で終わる。
           const beyond = handTop - bottom(river);
           assert.ok(
-            beyond >= 6 && beyond <= 30,
+            beyond >= 6 && beyond >= below - 1e-6,
             `${label}: ${beyond.toFixed(2)}px of felt lie between the near river and the hand`,
           );
         }
@@ -546,7 +774,126 @@ test("the desktop hand stays right below the table with the near river just beyo
     }
 });
 
-test("a landscape-oriented table is a square that fills the screen at every size and, in the Modern style, the table tiles and the bar stay clear of the candidate column", () => {
+test("the two lines on the felt circle every river row and stay inside the other players' rows, also with a fourth river row and four called melds", () => {
+  for (const riverRows of [3, 4])
+    for (const melds of [
+      [],
+      Array.from({ length: 4 }, () => makeMeld("DAIMINKAN", 3)),
+    ]) {
+      const fixture = makeTileProjectionFixture(
+        playerRowSpan(melds),
+        riverRows,
+      );
+      try {
+        for (const [width, height, mode, sidebar] of [
+          [1920, 1080, "desktop", true],
+          [1920, 1080, "desktop", false],
+          [844, 390, "desktop", true],
+          [390, 844, "portrait", false],
+        ]) {
+          fixture.fit(width, height, mode, sidebar);
+          buildFrame(
+            fixture,
+            mode,
+            Array.from({ length: 4 }, () => melds),
+            0,
+            1,
+            false,
+            false,
+            riverRows * RIVER_ROW_TILES,
+          );
+          const [inner, outer] = fixture.table.riverFrame.map(
+              (line) => line.scale.x,
+            ),
+            label = `${width}x${height} ${mode}, ${riverRows} river rows, ${melds.length} melds`;
+          assert.ok(inner < outer, `${label}: the lines are in order`);
+          for (const group of fixture.table.pieces.children.filter(
+            (g) => g.isGroup,
+          )) {
+            const box = new THREE.Box3().setFromObject(group),
+              reach = Math.max(
+                Math.abs(box.min.x),
+                Math.abs(box.max.x),
+                Math.abs(box.min.y),
+                Math.abs(box.max.y),
+              );
+            if (group.userData.kind === "river")
+              assert.ok(
+                reach < inner,
+                `${label}: a ${group.userData.seat} river tile reaches ${reach.toFixed(3)} past the inner line at ${inner.toFixed(3)}`,
+              );
+            else if (["hand", "meld"].includes(group.userData.kind)) {
+              // 列の牌は、外側の線の四角の外にある（どれかの向きで線より外）。
+              const outside =
+                box.min.x > outer ||
+                box.max.x < -outer ||
+                box.min.y > outer ||
+                box.max.y < -outer;
+              assert.ok(
+                outside,
+                `${label}: a ${group.userData.seat} ${group.userData.kind} tile crosses the outer line at ${outer.toFixed(3)}`,
+              );
+            }
+          }
+        }
+      } finally {
+        fixture.dispose();
+      }
+    }
+});
+
+test("on narrow landscape tables the side rows leave room beside their middles for the shortened side name tags, and wide tables keep their size", () => {
+  const fixture = makeTileProjectionFixture(playerRowSpan([]));
+  try {
+    for (const [width, height, mode, sidebar] of SCREEN_SIZES.filter(
+      ([, , mode]) => mode === "desktop",
+    )) {
+      const form = formOf(mode, sidebar),
+        sides = {
+          left: 0,
+          right: 0,
+          tag: 100 * uiScale({ width, height }, form),
+        },
+        label = `${width}x${height} ${form}`;
+      fixture.fit(width, height, mode, sidebar);
+      const free = fixture.table.camera.position.clone();
+      fixture.fit(width, height, mode, sidebar, sides);
+      buildFrame(fixture, mode, [[], [], [], []], 0, -1, true, false);
+      // 上家と下家の手牌の真ん中の牌の、画面の上の矩形。
+      const middle = (seat) => {
+        const tiles = fixture.table.pieces.children.filter(
+          (g) =>
+            g.isGroup && g.userData.kind === "hand" && g.userData.seat === seat,
+        );
+        return screenBounds(
+          [tiles[Math.floor(tiles.length / 2)]],
+          fixture.table.camera,
+          width,
+          height,
+        );
+      };
+      const west = middle("west"),
+        east = middle("east");
+      assert.ok(
+        west.x >= sides.tag - 2,
+        `${label}: ${west.x.toFixed(1)}px lie left of the west row for a ${sides.tag.toFixed(1)}px tag`,
+      );
+      assert.ok(
+        width - east.x - east.w >= sides.tag - 2,
+        `${label}: ${(width - east.x - east.w).toFixed(1)}px lie right of the east row for a ${sides.tag.toFixed(1)}px tag`,
+      );
+      if (width >= 1366)
+        assert.ok(
+          fixture.table.camera.position.distanceTo(free) < EPSILON,
+          `${label}: the table changes its size although the tags have room`,
+        );
+    }
+  } finally {
+    fixture.dispose();
+  }
+});
+
+test("a landscape-oriented table is a square with two tile depths of felt beyond the other players' rows, the Sidebar table fills the bottom of the screen and, in the Modern style, the table tiles and the bar stay clear of the candidate column", () => {
   const fixture = makeTileProjectionFixture();
   try {
     for (const [width, height, mode, sidebar] of [
@@ -571,8 +918,27 @@ test("a landscape-oriented table is a square that fills the screen at every size
       assert.deepEqual(feltSurface.position.toArray().slice(0, 2), [0, 0]);
       const half = (FELT_SIZE / 2) * feltSurface.scale.x,
         inner = half - FELT_CORNER * feltSurface.scale.x;
-      // 画面の下の左右の角に映る卓の上の点が、角の丸い卓面の中にある。
-      for (const x of [-1, 1]) {
+      // 他家の列の外の端から、奥の辺も左右の辺も、牌 2 枚の奥行きの卓面がある。
+      const d = tableDimensions("desktop");
+      assert.ok(
+        half - (d.opponentRadius + (2 / 3) * d.opponentScale) >=
+          2 * (4 / 3) * d.opponentScale - EPSILON,
+        `${width}x${height}: a row of the other players comes close to the rim`,
+      );
+      // Modern の卓は牌の周りだけで、画面の下の角までは広げない。
+      if (!sidebar) {
+        assert.ok(
+          Math.abs(
+            half -
+              (d.opponentRadius +
+                (2 / 3) * d.opponentScale +
+                2 * (4 / 3) * d.opponentScale),
+          ) < EPSILON,
+          `${width}x${height}: the Modern table is wider than its rows need`,
+        );
+      }
+      // Sidebar では、画面の下の左右の角に映る卓の上の点が、角の丸い卓面の中にある。
+      for (const x of sidebar ? [-1, 1] : []) {
         const ray = new THREE.Vector3(x, -1, 0.5)
           .unproject(camera)
           .sub(camera.position);
@@ -590,11 +956,13 @@ test("a landscape-oriented table is a square that fills the screen at every size
       }
       // 手前の枠は画面の下に隠れる。画面に映る卓面の奥行きが幅より大きくなる画面では、卓面の手前の辺が
       // ちょうど画面の下の辺に来るまで卓を広げてある。
-      assert.ok(
-        projectPoint(new THREE.Vector3(0, -half, 0), camera, width, height).y >=
-          height - EPSILON,
-        `${width}x${height}: the near edge of the felt is on screen`,
-      );
+      if (sidebar)
+        assert.ok(
+          projectPoint(new THREE.Vector3(0, -half, 0), camera, width, height)
+            .y >=
+            height - EPSILON,
+          `${width}x${height}: the near edge of the felt is on screen`,
+        );
       if (sidebar) continue;
       const scale = uiScale({ width, height }, "modern"),
         candidatesRight = CANDIDATE_COLUMN_RIGHT * scale,

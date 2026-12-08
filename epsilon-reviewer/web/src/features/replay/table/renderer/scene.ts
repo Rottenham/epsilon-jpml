@@ -41,6 +41,8 @@ export interface TableScene {
   readonly feltSurface: THREE.Mesh;
   readonly fabricTex: THREE.CanvasTexture;
   readonly centerGroup: THREE.Group;
+  /** 卓面の河を囲む 2 本の細い線（内側・外側）。半径 1 の四角で描き、河の大きさに合わせて広げる。 */
+  readonly riverFrame: readonly [THREE.Line, THREE.Line];
   readonly display: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   /** 中央の表示（点数・風・局・残り）を描き直す。 */
   paintDisplay(
@@ -72,9 +74,10 @@ export function createTableScene(renderer: THREE.WebGLRenderer): TableScene {
   }
   scene.add(table, pieces);
   camera.up.set(0, 0, 1);
-  // 手前の手牌は、牌の形とマテリアルを卓と共有し、専用の近いカメラで描く。スマホでも牌面が読めるようにするため。
+  // 手前の手牌は、牌の形とマテリアルを卓と共有し、専用のカメラで正面から描く。スマホでも牌面が読めるようにするため。
+  // 画角と手前・奥の面は、収め方が決める。
   const handScene = new THREE.Scene(),
-    handCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 100),
+    handCamera = new THREE.PerspectiveCamera(),
     handGroup = new THREE.Group();
   handScene.add(handGroup);
   handCamera.up.set(0, 0, 1);
@@ -313,21 +316,22 @@ export function createTableScene(renderer: THREE.WebGLRenderer): TableScene {
       opacity: 0.23,
     }),
   );
-  for (const r of [7.65, 7.77]) {
-    const pts = [
-      [-r, -r],
-      [r, -r],
-      [r, r],
-      [-r, r],
-      [-r, -r],
-    ].map(([x, y]) => new THREE.Vector3(x, y, 0.09));
-    table.add(
-      new THREE.Line(
-        keep(new THREE.BufferGeometry()).setFromPoints(pts),
-        seamMat,
-      ),
-    );
-  }
+  const frameGeometry = keep(new THREE.BufferGeometry()).setFromPoints(
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+    ].map(([x, y]) => new THREE.Vector3(x, y, 0)),
+  );
+  const frameLine = () => {
+    const line = new THREE.Line(frameGeometry, seamMat);
+    line.position.z = 0.09;
+    table.add(line);
+    return line;
+  };
+  const riverFrame: [THREE.Line, THREE.Line] = [frameLine(), frameLine()];
   const displayCanvas = document.createElement("canvas");
   displayCanvas.width = displayCanvas.height = CENTER_CANVAS_SIZE;
   const dc = displayCanvas.getContext("2d")!,
@@ -429,6 +433,7 @@ export function createTableScene(renderer: THREE.WebGLRenderer): TableScene {
     feltSurface,
     fabricTex,
     centerGroup,
+    riverFrame,
     display,
     paintDisplay,
   };

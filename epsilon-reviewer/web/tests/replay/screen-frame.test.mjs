@@ -73,7 +73,7 @@ test("a phone held upright uses the whole screen as its frame", () => {
     for (const style of ["sidebar", "modern"]) {
       const viewport = { width, height };
       const form = screenForm(viewport, style);
-      assert.equal(form, "portrait");
+      assert.equal(form, style === "sidebar" ? "portraitSidebar" : "portrait");
       assert.deepEqual(screenFrame(viewport, form), {
         width,
         height,
