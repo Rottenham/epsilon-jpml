@@ -8,6 +8,7 @@ import com.epsilon.mahjong.rules.DealerOutcome;
 import com.epsilon.mahjong.rules.Placement;
 import com.epsilon.mahjong.rules.Progression;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -393,7 +394,7 @@ final class TransitionSearch {
 
   private boolean recordEnds(DealerOutcome dealerOutcome) {
     for (int seat = 0; seat < seats; seat++) {
-      if (Progression.busts(judged[seat])) {
+      if (variant.has(RuleFlag.BUST) && Progression.busts(judged[seat])) {
         return true;
       }
     }
@@ -408,7 +409,10 @@ final class TransitionSearch {
     int dealer = start.dealer();
     return switch (dealerOutcome) {
       case PASSES -> Progression.reachesReturn(variant, judged[top]);
-      case CONTINUES -> top == dealer && Progression.reachesReturn(variant, judged[dealer]);
+      case CONTINUES ->
+          variant.has(RuleFlag.DEALER_STOP)
+              && top == dealer
+              && Progression.reachesReturn(variant, judged[dealer]);
       case ABORTIVE -> false;
     };
   }

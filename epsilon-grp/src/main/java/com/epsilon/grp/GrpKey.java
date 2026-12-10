@@ -1,12 +1,13 @@
 package com.epsilon.grp;
 
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 
 /**
  * 卓のキーを作り、読む。キーは学習の行とキャッシュに使う。次局・本場・供託と、絶対席ごとの点を 100 で割った値を 1 つの long に
- * 詰める（四人打ち 60 ビット、三人打ち 49 ビット）。収まらない卓（負の点、100 点の倍数でない点、フィールドの幅を超える値）は
- * 丸めずに NONE を返す。ルールはキーに入らないので、読む側がルールを知っている必要がある。
+ * 詰める（四人打ち 60 ビット、三人打ち 49 ビット）。点は {@link #lowestScore} を 0 として詰めるので、飛びの無いルール（連盟）
+ * では負の点も入る。収まらない卓（その最低点より低い点、100 点の倍数でない点、フィールドの幅を超える値）は丸めずに NONE を返す。ルールはキーに入らないので、読む側がルールを知っている必要がある。
  */
 public final class GrpKey {
 
@@ -15,6 +16,9 @@ public final class GrpKey {
 
   /** 点を詰める単位。 */
   private static final int POINT_UNIT = 100;
+
+  /** 飛びの無いルールでキーに入る最も低い点。 */
+  private static final int NO_BUST_LOWEST = -51_200;
 
   /**
    * キーのフィールド。定数ごとにビットの幅を持ち、位置は宣言の順に幅を足して決める。点のフィールドは席の数だけ並ぶので
@@ -54,7 +58,7 @@ public final class GrpKey {
   public static long of(GrpState state) {
     return pack(
         state,
-        state.variant().seats(),
+        state.variant(),
         state.round(),
         state.honba(),
         state.sticks(),
@@ -68,7 +72,7 @@ public final class GrpKey {
     }
     return pack(
         table,
-        table.variant().seats(),
+        table.variant(),
         table.round(),
         table.honba(),
         table.kyotaku(),
@@ -101,12 +105,20 @@ public final class GrpKey {
   }
 
   /** キーから、指定した絶対席の点を読む。 */
-  public static int score(long key, int seat) {
-    return (int) read(key, Part.SCORE, scoreShift(seat)) * POINT_UNIT;
+  public static int score(Variant variant, long key, int seat) {
+    return (int) read(key, Part.SCORE, scoreShift(seat)) * POINT_UNIT + lowestScore(variant);
+  }
+
+  /**
+   * キーに入る最も低い点。点のフィールドは、点 − この値を {@link #POINT_UNIT} で割った値を持つ。飛びのあるルールでは負の点で半荘が
+   * 終わるので 0 にし、キーを以前と同じに保つ。
+   */
+  static int lowestScore(Variant variant) {
+    return variant.has(RuleFlag.BUST) ? 0 : NO_BUST_LOWEST;
   }
 
   private static <T> long pack(
-      T table, int seats, int round, int honba, int sticks, Scores<T> scores) {
+      T table, Variant variant, int round, int honba, int sticks, Scores<T> scores) {
     if (!fits(Part.ROUND, round) || !fits(Part.HONBA, honba) || !fits(Part.STICKS, sticks)) {
       return NONE;
     }
@@ -114,17 +126,19 @@ public final class GrpKey {
         (long) round << SHIFTS[Part.ROUND.ordinal()]
             | (long) honba << SHIFTS[Part.HONBA.ordinal()]
             | (long) sticks << SHIFTS[Part.STICKS.ordinal()];
-    for (int seat = 0; key != NONE && seat < seats; seat++) {
-      key = withScore(key, seat, scores.score(table, seat));
+    int lowest = lowestScore(variant);
+    for (int seat = 0; key != NONE && seat < variant.seats(); seat++) {
+      key = withScore(key, seat, scores.score(table, seat), lowest);
     }
     return key;
   }
 
-  private static long withScore(long key, int seat, int score) {
-    if (score % POINT_UNIT != 0 || !fits(Part.SCORE, score / POINT_UNIT)) {
+  private static long withScore(long key, int seat, int score, int lowest) {
+    int units = (score - lowest) / POINT_UNIT;
+    if (score < lowest || score % POINT_UNIT != 0 || !fits(Part.SCORE, units)) {
       return NONE;
     }
-    return key | (long) (score / POINT_UNIT) << scoreShift(seat);
+    return key | (long) units << scoreShift(seat);
   }
 
   private static boolean fits(Part part, int value) {

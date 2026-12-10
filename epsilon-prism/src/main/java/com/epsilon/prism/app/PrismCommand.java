@@ -13,6 +13,8 @@ public sealed interface PrismCommand extends Command<PrismSettings>
         Report,
         Evaluate,
         Yardstick,
+        ReadingProbeCommand,
+        DangerScoreCommand,
         GrpCalibration,
         FitCohorts,
         Consolidate,

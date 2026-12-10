@@ -60,7 +60,7 @@ public class SchemaTest {
         switch (variant) {
           case TENHOU_3P -> "c20bfc89177f020211a630d2af10254ffd63a119fda161395077457a8b3ecd8c";
           case TENHOU_4P -> "b07d232f9e7fc5734b8dd22f1f97f689c03026d456fa831d7c3aa36a293f3002";
-          case JPML_4P -> "02600de7e60fb6abe23e5f55a49a67b4723a3d93df574bb2cc6d820d801bf217";
+          case JPML_4P -> "7a0febfc34034b440293ed1b21fdca0eb9ad5eaf745a56991399edb887b7e023";
         });
   }
 

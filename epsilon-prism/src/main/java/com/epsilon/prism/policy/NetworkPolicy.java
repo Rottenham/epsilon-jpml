@@ -484,7 +484,7 @@ public final class NetworkPolicy implements PolicyService {
     Encoding encoding = encoder.acquire(rows);
     try {
       encoder.encode(encoding, null).join();
-      encoding.answer(devices.getFirst().score(encoding), prior);
+      encoding.answer(devices.getFirst().score(encoding), prior, params);
       answered(encoding);
       return CompletableFuture.completedFuture(null);
     } catch (RuntimeException | Error failure) {
@@ -651,7 +651,7 @@ public final class NetworkPolicy implements PolicyService {
 
     @Override
     public void complete(DecisionDevicePipeline.Slot slot) {
-      batch.encoding().answer(work.scores(slot), prior);
+      batch.encoding().answer(work.scores(slot), prior, params);
       answered(batch.encoding());
     }
 

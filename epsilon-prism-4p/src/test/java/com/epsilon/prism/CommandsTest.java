@@ -68,6 +68,8 @@ public class CommandsTest {
           "report",
           "evaluate",
           "yardstick",
+          "reading-probe",
+          "danger-score",
           "grp-calibration",
           "fit-cohorts",
           "consolidate",

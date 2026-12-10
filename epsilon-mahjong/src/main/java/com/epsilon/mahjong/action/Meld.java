@@ -325,6 +325,15 @@ public final class Meld {
     return aka != AkaSource.NONE;
   }
 
+  /**
+   * 赤を区別しないルールで使う、同じ牌の面子。赤を外せる面子は赤なしにする。赤の 5 を必ず含む 5 の槓は赤なしで表せないので、赤の
+   * 出どころを手の牌に揃え、どの牌が赤だったかを消す。
+   */
+  public Meld plain() {
+    Meld plain = TABLE[idOf(type, base, called, source, AkaSource.NONE)];
+    return plain != null ? plain : lookup(type, base, called, source, AkaSource.CONSUMED_HAND_TILE);
+  }
+
   /** 番号をそのまま返す。オブジェクトごとの既定のハッシュは実行のたびに変わり、HashMap などの並び順が揺れるので使わない。 */
   @Override
   public int hashCode() {

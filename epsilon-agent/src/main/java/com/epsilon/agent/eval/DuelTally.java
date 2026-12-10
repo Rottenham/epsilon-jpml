@@ -396,7 +396,8 @@ final class DuelTally {
               placeShares,
               stats.yakuShares(slot),
               stats.phases(slot),
-              stats.style(slot)));
+              stats.style(slot),
+              stats.openYakuShares(slot)));
     }
     return new DuelResult(
         walls,

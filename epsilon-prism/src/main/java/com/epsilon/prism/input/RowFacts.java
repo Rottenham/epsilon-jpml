@@ -33,6 +33,9 @@ final class RowFacts {
   final TileTokens tokens;
   final boolean nuki;
   final boolean chi;
+  final boolean ippatsu;
+  final boolean nagashiMangan;
+  final boolean akaDora;
   final OpenSuit[] openSuits;
   final EventTable events;
   final TileCounts tiles;
@@ -76,6 +79,9 @@ final class RowFacts {
     tileCount = tokens.count();
     nuki = variant.has(RuleFlag.NUKI);
     chi = variant.has(RuleFlag.CHI);
+    ippatsu = variant.has(RuleFlag.IPPATSU);
+    nagashiMangan = variant.has(RuleFlag.NAGASHI_MANGAN);
+    akaDora = variant.has(RuleFlag.AKA_DORA);
     openSuits =
         tokens.movable(Tiles.Group.MAN)
             ? new OpenSuit[] {OpenSuit.FIRST, OpenSuit.SECOND, OpenSuit.THIRD}

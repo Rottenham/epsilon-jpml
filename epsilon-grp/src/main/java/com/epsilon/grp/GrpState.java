@@ -54,7 +54,7 @@ public record GrpState(Variant variant, int round, int honba, int sticks, int[] 
     }
     int[] scores = new int[variant.seats()];
     for (int seat = 0; seat < scores.length; seat++) {
-      scores[seat] = GrpKey.score(key, seat);
+      scores[seat] = GrpKey.score(variant, key, seat);
     }
     return new GrpState(variant, GrpKey.round(key), GrpKey.honba(key), GrpKey.sticks(key), scores);
   }

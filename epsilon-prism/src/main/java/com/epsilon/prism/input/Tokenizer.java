@@ -113,7 +113,7 @@ public final class Tokenizer implements InputFormat.RowWriter {
       token.value(SeatField.WIND, WINDS[Math.floorMod(seat - o.dealer(), facts.seatCount)]);
       token.id(SeatField.RANK, facts.seatFacts.rank(seat));
       token.value(SeatField.RIICHI, o.riichi(seat));
-      token.flag(SeatField.IPPATSU, o.ippatsu(seat));
+      token.flag(SeatField.IPPATSU, facts.ippatsu && o.ippatsu(seat));
       token.flag(SeatField.MENZEN, facts.seatFacts.openMelds(seat) == 0);
       token.flag(SeatField.BEFORE_FIRST_DISCARD, o.beforeFirstDiscard(seat));
       token.count(SeatField.MELDS, facts.seatFacts.meldCount(seat));
@@ -125,7 +125,7 @@ public final class Tokenizer implements InputFormat.RowWriter {
       token.value(SeatField.OPEN_SUIT, facts.openSuit(facts.seats.openSuit(seat)));
       token.flag(SeatField.OPEN_TANYAO, facts.seats.tanyao(seat));
       token.count(SeatField.OPEN_DORA, facts.seats.openDora(seat));
-      token.flag(SeatField.NAGASHI, facts.seats.nagashi(seat));
+      token.flag(SeatField.NAGASHI, facts.nagashiMangan && facts.seats.nagashi(seat));
       if (possibleYaku != null) {
         for (int index = 0; index < possibleYaku.size(); index++) {
           token.flag(
@@ -239,10 +239,12 @@ public final class Tokenizer implements InputFormat.RowWriter {
     field.id(
         TransitionField.MAIN_TILE,
         facts.token(type == Action.Type.NUKI ? Tiles.PEI : chosen.tile()));
-    field.value(TransitionField.TILE_SELECTION, chosen.selection());
+    field.value(
+        TransitionField.TILE_SELECTION,
+        facts.akaDora ? chosen.selection() : chosen.selection().plain());
     if (discard != chosen && discard != null) {
       field.id(TransitionField.CALL_DISCARD, facts.token(discarded));
-      field.flag(TransitionField.CALL_DISCARD_AKA, discard.selection().red());
+      field.flag(TransitionField.CALL_DISCARD_AKA, facts.akaDora && discard.selection().red());
     }
     field.flag(TransitionField.MENZEN, after.isMenzen());
     field.count(TransitionField.DORA, after.dora());

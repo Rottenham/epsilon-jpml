@@ -232,8 +232,8 @@ public final class Duel implements JobWork {
   }
 
   private void play(ArenaPlan rest) {
-    try {
-      TableLoop.Result played = Arena.play(table, rest, sink, null);
+    try (FacedRiichiRecorder recorder = FacedRiichiRecorder.open(plan.arena(), name)) {
+      TableLoop.Result played = Arena.play(table, rest, sink, recorder);
       LOG.info(
           "{} table played {} games after {} recorded walls in {}s",
           name,

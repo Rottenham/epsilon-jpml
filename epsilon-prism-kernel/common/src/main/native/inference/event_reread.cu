@@ -538,6 +538,8 @@ void launchReread(int hidden, const RereadArgs& args, gpu::Stream stream) {
     constexpr int H = decltype(width)::value;
     const dim3 grid((args.transitions + kRereadRows<H> - 1) / kRereadRows<H>);
     forCandidateKeys(args.layout.fixed(), [&](auto keys) {
+      // MSVC は外のラムダの constexpr を入れ子のラムダで定数と見ないので、幅を型から取り直す
+      constexpr int H = decltype(width)::value;
       constexpr int F = decltype(keys)::value;
       if (!args.events) {
         rereadKernel<H, F, false><<<grid, dim3(kThreads), 0, stream>>>(args);

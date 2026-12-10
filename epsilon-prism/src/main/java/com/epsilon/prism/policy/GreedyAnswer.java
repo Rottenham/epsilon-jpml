@@ -1,5 +1,6 @@
 package com.epsilon.prism.policy;
 
+import com.epsilon.mahjong.action.Action;
 import com.epsilon.prism.core.Greedy;
 import com.epsilon.prism.core.TwinDiscard;
 import com.epsilon.prism.core.Twins;
@@ -41,6 +42,25 @@ public final class GreedyAnswer {
     request.scores = scores;
     request.prior = prior;
     request.sigma = sigma;
+  }
+
+  /**
+   * 鳴き（チー・ポン・大明槓）の s から {@code bias} を引く（評価で鳴きを控えさせるための係数。{@link PolicyParams#callBias}）。0 なら
+   * 何もしない。
+   *
+   * @param legal 合法手の行動の番号
+   * @param scores 合法手ごとの s（書き換える）
+   */
+  public static void biasCalls(int[] legal, float[] scores, float bias) {
+    if (bias == 0) {
+      return;
+    }
+    for (int a = 0; a < legal.length; a++) {
+      switch (Action.of(legal[a]).type()) {
+        case CHI, PON, DAIMINKAN -> scores[a] -= bias;
+        default -> {}
+      }
+    }
   }
 
   /** 先頭 n 手のうち、s が最大の手が 2 つ以上あるか。 */

@@ -37,6 +37,9 @@ public class GrpKeyTest {
     Assert.assertEquals(GrpState.ofKey(Variant.TENHOU_4P, four.key()), four);
     GrpState three = new GrpState(Variant.TENHOU_3P, 8, 63, 0, new int[] {0, 204_700, 105_000});
     Assert.assertEquals(GrpState.ofKey(Variant.TENHOU_3P, three.key()), three);
+    GrpState negative =
+        new GrpState(Variant.JPML_4P, 7, 2, 1, new int[] {-51_200, 41_000, 52_000, 77_200});
+    Assert.assertEquals(GrpState.ofKey(Variant.JPML_4P, negative.key()), negative);
   }
 
   @Test
@@ -46,6 +49,7 @@ public class GrpKeyTest {
     assertNoKey(new GrpState(Variant.TENHOU_4P, 0, 0, 64, even));
     assertNoKey(new GrpState(Variant.TENHOU_4P, 0, 0, 0, new int[] {204_800, 0, 0, 0}));
     assertNoKey(new GrpState(Variant.TENHOU_4P, 0, 0, 0, new int[] {-100, 25_100, 25_000, 25_000}));
+    assertNoKey(new GrpState(Variant.JPML_4P, 0, 0, 0, new int[] {-51_300, 51_300, 60_000, 60_000}));
     assertNoKey(
         new GrpState(Variant.TENHOU_4P, 0, 0, 0, new int[] {25_050, 24_950, 25_000, 25_000}));
     assertNoKey(new GrpState(Variant.TENHOU_3P, 0, 0, 0, new int[] {35_000, 35_010, 34_990}));
