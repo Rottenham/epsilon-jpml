@@ -3,7 +3,6 @@ package com.epsilon.prism.app;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.observe.ObservationBatch;
 import com.epsilon.agent.observe.ObservationWriter;
-import com.epsilon.agent.runtime.EventCacheSettings;
 import com.epsilon.agent.runtime.InferenceSettings;
 import com.epsilon.agent.runtime.Kernels;
 import com.epsilon.agent.runtime.NetworkRuntime;
@@ -118,8 +117,7 @@ public final class SearchBench {
             2048,
             16,
             2,
-            4,
-            new EventCacheSettings(EventCacheSettings.Mode.OFF, 0, 0.0625));
+            4);
     try (NetworkRuntime runtime = new NetworkRuntime(inference);
         NetworkPolicy network =
             Snapshot.open(

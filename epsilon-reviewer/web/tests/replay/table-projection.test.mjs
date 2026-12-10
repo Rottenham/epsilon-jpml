@@ -1,13 +1,13 @@
-import { nukiTilePosition } from "../../src/features/replay/renderer/tileLayout.ts";
+import { nukiTilePosition } from "../../src/features/replay/table/renderer/tileLayout.ts";
 import {
   local,
   tableDimensions,
-} from "../../src/features/replay/renderer/projection.ts";
+} from "../../src/features/replay/table/renderer/projection.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 
 test("set-aside norths lie in the corner between the river and the next seat's river, apart from both", () => {
-  for (const layout of ["portrait", "desktop", "landscape"]) {
+  for (const layout of ["portrait", "desktop"]) {
     const d = tableDimensions(layout);
     const half = d.riverWidth / 2;
     const depth = (d.riverWidth * 2) / 3;

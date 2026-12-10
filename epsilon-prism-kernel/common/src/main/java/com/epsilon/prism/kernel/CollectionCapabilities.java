@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -13,7 +15,7 @@ import java.util.stream.Collectors;
 public final class CollectionCapabilities {
   private record Rule(int seats, int tiles) {}
 
-  private static final java.util.Set<Rule> RULES = new java.util.HashSet<>();
+  private static final Set<Rule> RULES = new HashSet<>();
 
   public static boolean supportsRule(int seats, int tiles) {
     return RULES.contains(new Rule(seats, tiles));
@@ -45,9 +47,10 @@ public final class CollectionCapabilities {
 
   /** 幅、層 0 の折り込み、基本候補層、読み直し、ΣC と K を持つ候補層の対応。 */
   public record Width(int hidden, boolean folded, boolean standard, boolean reread, boolean core) {
-    /** 候補層の部品の組を使えるなら true。 */
-    public boolean supports(boolean segments, boolean reread) {
-      return (segments ? core : standard) && (!reread || (!segments && this.reread));
+    /** 候補層の部品の組を使えるなら true。イベントも読む 2 段目は基本候補層と、局・席・牌だけを読む 2 段目は ΣC と K を持つ候補層と組む。 */
+    public boolean supports(boolean segments, CandidateStages stages) {
+      return (segments ? core : standard)
+          && (!stages.reread() || (reread && segments != stages.events()));
     }
   }
 
@@ -57,9 +60,9 @@ public final class CollectionCapabilities {
   }
 
   /** 指定の形の候補層を実行できるなら true。 */
-  public static boolean supports(int hidden, boolean segments, boolean reread) {
+  public static boolean supports(int hidden, boolean segments, CandidateStages stages) {
     Width width = width(hidden);
-    return width != null && width.supports(segments, reread);
+    return width != null && width.supports(segments, stages);
   }
 
   /** この幅では入力の埋め込みに層 0 の射影を折り込む。 */
@@ -77,15 +80,15 @@ public final class CollectionCapabilities {
           RULES.add(new Rule(Integer.parseInt(fields[0]), Integer.parseInt(fields[1])));
           continue;
         }
-        boolean nativeWidth = line.startsWith("PRISM_WIDTH(");
-        if (!nativeWidth && !line.startsWith("PRISM_EAGER_WIDTH(")) continue;
+        if (!line.startsWith("PRISM_WIDTH(")) continue;
         String[] fields = line.substring(line.indexOf('(') + 1, line.length() - 1).split(", ");
-        int hidden = Integer.parseInt(fields[1]);
         var width =
-            nativeWidth
-                ? new Width(
-                    hidden, flag(fields[2]), flag(fields[3]), flag(fields[4]), flag(fields[5]))
-                : new Width(hidden, false, false, false, false);
+            new Width(
+                Integer.parseInt(fields[1]),
+                flag(fields[2]),
+                flag(fields[3]),
+                flag(fields[4]),
+                flag(fields[5]));
         if (widths.putIfAbsent(fields[0], width) != null) {
           throw new IllegalStateException("duplicate PRISM width name " + fields[0]);
         }

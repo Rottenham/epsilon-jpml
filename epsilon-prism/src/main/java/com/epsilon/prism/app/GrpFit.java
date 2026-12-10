@@ -5,7 +5,6 @@ import com.epsilon.agent.app.Exit;
 import com.epsilon.agent.app.Named;
 import com.epsilon.agent.app.Outcome;
 import com.epsilon.agent.app.Span;
-import com.epsilon.agent.learn.GrpTraining;
 import com.epsilon.agent.settings.Key;
 import com.epsilon.agent.settings.Presence;
 import com.epsilon.agent.settings.Range;
@@ -28,6 +27,7 @@ import com.epsilon.grp.train.TrainingEnding;
 import com.epsilon.mahjong.rules.JpmlScore;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
+import com.epsilon.prism.grp.GrpOperations;
 import com.epsilon.prism.grp.GrpRefitter;
 import com.epsilon.prism.settings.PrismSettings;
 import com.epsilon.prism.variant.PrismVariant;
@@ -90,8 +90,8 @@ public record GrpFit(
     if (held.variant() != variant) {
       throw new IllegalStateException("Train is " + variant + " but check is " + held.variant());
     }
-    GrpTraining defaults =
-        RecordFile.read(GrpTraining.class, "{}", "GRP training defaults").value();
+    GrpOperations defaults =
+        RecordFile.read(GrpOperations.class, "{}", "GRP training defaults").value();
     GrpRows.Split rows =
         GrpRows.builder(variant, RecencyWindow.uniform(LogGames.COHORT, 1), GateCohort.NEXT)
             .add(LogGames.COHORT, training.games())
