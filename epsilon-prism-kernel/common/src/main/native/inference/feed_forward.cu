@@ -150,9 +150,7 @@ __device__ __forceinline__ void stageMlpRows(MlpTile<H>& shared, const MappedMlp
 template <int H, class Args = MlpArgs>
 __global__ __launch_bounds__(kThreads) void mlpKernel(Args args) {
   constexpr int A = H / 2;
-  static_assert(sizeof(MlpTile<H>) <= device::kStaticSharedBytes,
-                "the block exceeds the static shared memory of the device");
-  __shared__ MlpTile<H> shared;
+  MlpTile<H>& shared = device::sharedTile<MlpTile<H>>();
 
   const MlpBlock block = mlpBlock<H>(args);
   const int tid = threadIdx.x;
@@ -190,9 +188,7 @@ __global__ __launch_bounds__(kThreads) void mlpKernel(Args args) {
 template <int H>
 __global__ __launch_bounds__(kThreads) void mlpKvKernel(MlpKvArgs args) {
   constexpr int A = H / 2;
-  static_assert(sizeof(MlpTile<H>) <= device::kStaticSharedBytes,
-                "the block exceeds the static shared memory of the device");
-  __shared__ MlpTile<H> shared;
+  MlpTile<H>& shared = device::sharedTile<MlpTile<H>>();
 
   const MlpBlock block = mlpBlock<H>(args);
   const int tid = threadIdx.x;
@@ -344,7 +340,10 @@ void launchPageMlp(int hidden, const MlpArgs& args, MlpSources sources, gpu::Str
   int blocks = mapped.blockStart[mapped.segments];
   if (!blocks) return;
   forProjectedWidth(hidden, [&](auto width) {
-    mlpKernel<decltype(width)::value, MappedMlpArgs><<<dim3(blocks), dim3(kThreads), 0, stream>>>(mapped);
+    constexpr int H = decltype(width)::value;
+    constexpr std::size_t bytes = device::sharedBytes<MlpTile<H>>;
+    device::allowShared<MlpTile<H>>(mlpKernel<H, MappedMlpArgs>, "the paged feed-forward");
+    mlpKernel<H, MappedMlpArgs><<<dim3(blocks), dim3(kThreads), bytes, stream>>>(mapped);
   });
   PRISM_GPU(gpu::lastError());
 }
@@ -356,7 +355,10 @@ void launchMlp(int hidden, const MlpArgs& args, gpu::Stream stream) {
     return;
   }
   forWidth(hidden, [&](auto width) {
-    mlpKernel<decltype(width)::value><<<dim3(blocks), dim3(kThreads), 0, stream>>>(launched);
+    constexpr int H = decltype(width)::value;
+    constexpr std::size_t bytes = device::sharedBytes<MlpTile<H>>;
+    device::allowShared<MlpTile<H>>(mlpKernel<H>, "the feed-forward");
+    mlpKernel<H><<<dim3(blocks), dim3(kThreads), bytes, stream>>>(launched);
   });
   PRISM_GPU(gpu::lastError());
 }
@@ -380,7 +382,10 @@ void launchMlpKv(int hidden, const MlpKvArgs& args, gpu::Stream stream) {
     return;
   }
   forWidth(hidden, [&](auto width) {
-    mlpKvKernel<decltype(width)::value><<<dim3(blocks), dim3(kThreads), 0, stream>>>(launched);
+    constexpr int H = decltype(width)::value;
+    constexpr std::size_t bytes = device::sharedBytes<MlpTile<H>>;
+    device::allowShared<MlpTile<H>>(mlpKvKernel<H>, "the final feed-forward");
+    mlpKvKernel<H><<<dim3(blocks), dim3(kThreads), bytes, stream>>>(launched);
   });
   PRISM_GPU(gpu::lastError());
 }

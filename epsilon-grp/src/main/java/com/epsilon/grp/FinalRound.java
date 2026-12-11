@@ -3,6 +3,7 @@ package com.epsilon.grp;
 import com.epsilon.mahjong.rules.Progression;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -18,8 +19,8 @@ import java.util.Set;
  * p(π|s) = Σ_o q(o|s)·P(π|s′(o)) を出す。o は、局の終わり方、和了ごとの打点、各席が立直したかの組（HandOutcomes）。立直したかを
  * 確率に入れるのは一部の席だけ。次の卓 s′ は、精算（Settlement）と局の進行（Progression）で作る。その局で半荘が終われば、P は
  * 終局の点で決まる順列に確率 1 を置く分布で、厳密に求まる。半荘が続けば、葉のネットワーク（GrpNetwork）の p(π|s′) を使う。
- * 数え上げるのは 1 局先までで、数え上げない卓には葉のネットワークの値をそのまま出す。局の始めの点が 1,000 点未満の席は立直できない
- * ので、q がその席の立直に置く確率は使わず、立直していないものとして数える。
+ * 数え上げるのは 1 局先までで、数え上げない卓には葉のネットワークの値をそのまま出す。立直に供託の要るルールで、局の始めの点が 1,000 点
+ * 未満の席は立直できないので、q がその席の立直に置く確率は使わず、立直していないものとして数える。
  *
  * <p>終わり方、打点、立直の順に確率を掛け、積が打ち切りの値より小さくなった組はその先を足さない。打ち切った確率の和 m は、葉の
  * ネットワークの p(π|s) で埋める（p ← 足した分 ＋ m·p_ネットワーク(π|s)）。残りの組で割り直さないので、打ち切られやすい組
@@ -252,9 +253,9 @@ public final class FinalRound {
   }
 
   /**
-   * 立直の有無を確率に入れる席ごとに、立直した確率、立直していない確率、絶対席のビットを作業領域に置く。局の始めの点が 1,000 点
-   * 未満の席は立直できないので置かず、立直していないものとして数える。{@link WinnerRiichi#MERGED} では、場の供託を受け取る和了者も
-   * 置かず、その席の 2 つの確率の和を作業領域に置く。
+   * 立直の有無を確率に入れる席ごとに、立直した確率、立直していない確率、絶対席のビットを作業領域に置く。立直に供託の要るルールで、局の始めの
+   * 点が 1,000 点未満の席は立直できないので置かず、立直していないものとして数える。{@link WinnerRiichi#MERGED} では、場の供託を受け取る
+   * 和了者も置かず、その席の 2 つの確率の和を作業領域に置く。
    *
    * @param main 終わり方の番号
    */
@@ -267,7 +268,8 @@ public final class FinalRound {
     for (int index = 0; index < hands.factorCount(main); index++) {
       int seat = hands.factorSeat(main, index);
       int absolute = Seats.absolute(dealer, seat, seats);
-      if (start.score(absolute) < Variant.DEPOSIT) {
+      if (start.variant().has(RuleFlag.RIICHI_NEEDS_DEPOSIT)
+          && start.score(absolute) < Variant.DEPOSIT) {
         continue;
       }
       if (seat == merged) {
@@ -345,7 +347,7 @@ public final class FinalRound {
       for (int seat = 0; seat < seats; seat++) {
         scores[seat] = after.score(seat);
       }
-      out[results.realized(scores, start.dealer())] += q;
+      results.addRealized(out, scores, start.dealer(), q);
       workspace.terminalMass += q;
       workspace.terminalLeaves++;
       return;

@@ -8,6 +8,7 @@ import com.epsilon.mahjong.rules.Progression;
 import com.epsilon.mahjong.rules.RoundOutcome;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.TableState;
+import com.epsilon.mahjong.rules.Variant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -100,6 +101,30 @@ public class TransitionSearchTest {
                 OutcomeFixtures.FOUR, 1, 1, 0, new int[] {25_100, 24_900, 25_000, 25_000})),
         0);
     Assert.assertFalse(search.extras());
+  }
+
+  /**
+   * 連盟のルールでは、終局で場に残った供託は誰の点にもならない。最終局で親が聴牌のまま荒牌になり、Progression の判定では続く
+   * （和了止め・聴牌止めが無い）が、記録を作ったエンジンは終局とみなす遷移を、残った供託を渡さない精算で見つける。
+   */
+  @Test
+  public void aJpmlGameEndsWithoutAwardingLeftoverDeposits() {
+    TransitionSearch search = new TransitionSearch(Variant.JPML_4P);
+    search.from(
+        new GrpState(
+            Variant.JPML_4P,
+            Variant.JPML_4P.finalRound(),
+            0,
+            1,
+            new int[] {48_000, 26_000, 25_000, 20_000}));
+    int[] finalScores = {47_000, 25_000, 24_000, 23_000};
+    Assert.assertEquals(search.last(finalScores), 0, "Progression continues the game");
+    int found = search.ending();
+    Assert.assertTrue(found > 0, "no draw ends the game");
+    HandOutcomes hands = HandOutcomes.of(Variant.JPML_4P);
+    for (int index = 0; index < found; index++) {
+      Assert.assertEquals(hands.section(search.main(index)), OutcomeSection.DRAW);
+    }
   }
 
   /** 半荘の始めから、指定した結果で 1 局を終えた後の卓を返す。半荘は続く前提。 */

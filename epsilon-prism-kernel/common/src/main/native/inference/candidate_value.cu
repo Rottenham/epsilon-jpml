@@ -199,9 +199,7 @@ __device__ __forceinline__ f32x8 gateProduct(const uint16_t (*input)[3 * H + 8],
 template <int H>
 __global__ __launch_bounds__(kThreads) void valueGraphKernel(ValueGraphArgs args) {
   static_assert(H >= 8 * kWave && H <= 16 * kWave && H % 8 == 0, "one lane holds 8 or 16 columns of a representation");
-  static_assert(sizeof(ValueGraphShared<H>) <= device::kStaticSharedBytes,
-                "the block exceeds the static shared memory of the device");
-  __shared__ ValueGraphShared<H> shared;
+  ValueGraphShared<H>& shared = device::sharedTile<ValueGraphShared<H>>();
 
   const int tid = threadIdx.x;
   const int lane = tid % kWave;
@@ -565,8 +563,12 @@ void launchValueGraph(int hidden, const ValueGraphArgs& args, gpu::Stream stream
                                 " gate path features, got " + std::to_string(args.actionExactWidth));
   }
   const dim3 grid((args.rows + kRowsPerGroup - 1) / kRowsPerGroup);
-  forWidth(hidden,
-           [&](auto width) { valueGraphKernel<decltype(width)::value><<<grid, dim3(kThreads), 0, stream>>>(args); });
+  forWidth(hidden, [&](auto width) {
+    constexpr int H = decltype(width)::value;
+    constexpr std::size_t bytes = device::sharedBytes<ValueGraphShared<H>>;
+    device::allowShared<ValueGraphShared<H>>(valueGraphKernel<H>, "the value composition");
+    valueGraphKernel<H><<<grid, dim3(kThreads), bytes, stream>>>(args);
+  });
   PRISM_GPU(gpu::lastError());
 }
 

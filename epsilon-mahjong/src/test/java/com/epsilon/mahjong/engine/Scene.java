@@ -76,7 +76,12 @@ final class Scene {
 
   /** 持ち点を席の順に指定した局面（合計は配給原点の 4 倍）。 */
   static Scene withScores(int... scores) {
-    return new Scene(new RoundStart(VARIANT, 0, 0, 0, scores));
+    return withScores(VARIANT, scores);
+  }
+
+  /** ルールと持ち点を席の順に指定した局面（合計は配給原点の席数倍）。 */
+  static Scene withScores(Variant variant, int... scores) {
+    return new Scene(new RoundStart(variant, 0, 0, 0, scores));
   }
 
   long nextId() {

@@ -135,6 +135,18 @@ public class SettlementTest {
     Assert.assertEquals(settle(start, same), new int[] {-32_000, 32_300, 32_000, -32_300});
   }
 
+  /** 連盟の包: ツモは包の席が全額を払い、ロンは包の席と放銃者が折半する。本場は放銃者が払う。 */
+  @Test
+  public void jpmlPaoPaysTheWholeTsumoAndHalfTheRonWithTheLoserPayingHonba() {
+    TableState start = table(Variant.JPML_4P, 1, 1, 0, 30_000, 30_000, 30_000, 30_000);
+    Assert.assertEquals(
+        settle(start, tsumo(Variant.JPML_4P, 8_000, 0, 3, 0)),
+        new int[] {32_300, 0, 0, -32_300});
+    RoundOutcome outcome = new RoundOutcome(Variant.JPML_4P);
+    outcome.setRon(8_000, 0, 2, 3, 0);
+    Assert.assertEquals(settle(start, outcome), new int[] {32_300, 0, -16_300, -16_000});
+  }
+
   /**
    * 三人打ちの包: ツモなら、ツモ損で 2 席分を足した額と本場を包の席が払う。ロンなら包の席と放銃者が折半し、本場（200 点）は包の席が
    * 払う。

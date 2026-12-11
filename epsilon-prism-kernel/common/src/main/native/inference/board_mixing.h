@@ -25,6 +25,9 @@ struct BoardWeights {
 };
 
 size_t scratchElements(const Shape& shape, int hidden);
+// 牌の入力の列から作る生の値を、行の牌ごとに [トークン, 段の中の幅] の先頭へ書く（入口の段が読む値。1 行の牌の数は tiles）。
+void rawChannels(const Shape& shape, const uint8_t* categories, int stride, int seats, int tiles, int rows,
+                 uint16_t* out, Stream stream);
 // 牌の残差に盤の段を 1 つ通す。normalized があれば、その牌に次の層の正規化（ゲインは nextGain）を掛けて normalized に書く。
 void mix(const Shape& shape, BoardWeights weights, bool entry, Neighbors neighbors, const uint8_t* categories,
          int stride, int rows, int seats, int tiles, int hidden, float epsilon, uint16_t* residual, uint16_t* scratch,

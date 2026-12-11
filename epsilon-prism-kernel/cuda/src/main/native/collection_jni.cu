@@ -16,6 +16,9 @@ JNIEXPORT jstring JNICALL Java_com_epsilon_prism_cuda_CudaCollection_deviceLimit
     prism::runtime::checkCuda(cudaGetDeviceProperties(&props, device), "query CUDA device");
     if (props.major < 8 || props.warpSize != 32)
       return env->NewStringUTF("CUDA inference requires BF16 MMA and 32 lanes per warp");
+    // 幅 512 のカーネルは、48 KB を超える共有メモリを起動時に確保する（今の最大は約 53 KB）。
+    if (props.sharedMemPerBlockOptin < 64 * 1024)
+      return env->NewStringUTF("CUDA inference needs 64 KB of shared memory in a block for the 512-wide kernels");
     const int capability = 10 * props.major + props.minor;
     constexpr int targets[] = {__CUDA_ARCH_LIST__};
     std::string compiled;

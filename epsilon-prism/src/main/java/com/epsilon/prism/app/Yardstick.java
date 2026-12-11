@@ -13,6 +13,7 @@ import com.epsilon.agent.settings.Key;
 import com.epsilon.agent.settings.Presence;
 import com.epsilon.agent.settings.RecordFile;
 import com.epsilon.mahjong.rules.RankUtility;
+import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.eval.EvaluationPlan;
 import com.epsilon.prism.settings.PrismSettings;
 import java.io.IOException;
@@ -24,7 +25,7 @@ import java.util.Locale;
 @Named(
     value = "yardstick",
     doc =
-        "Report placement, Tenhou points, and pairwise Elo for a completed rotated one-candidate"
+        "Report placement, final points, and pairwise Elo for a completed rotated one-candidate"
             + " table")
 public record Yardstick(
     @Key(
@@ -42,13 +43,14 @@ public record Yardstick(
     var setup = RecordFile.read(EvaluationPlan.class, saved.plan()).value().duel();
     if (setup == null) throw new IOException("The yardstick requires a duel plan: " + job);
     int seats = setup.variant().seats();
-    if (setup.utility() != RankUtility.TENHOU
+    RankUtility utility = setup.utility();
+    if ((utility != RankUtility.TENHOU && utility != RankUtility.JPML)
         || setup.seating() != Seating.EVERY_PLACEMENT
         || !setup.splits().equals(List.of("1v" + (seats - 1)))
         || setup.wallSet() != WallSet.FIXED
         || !(setup.stop() instanceof StopRule.Fixed)) {
       throw new IOException(
-          "The yardstick requires a fixed Tenhou table with one candidate in each seat");
+          "The yardstick requires a fixed Tenhou or JPML table with one candidate in each seat");
     }
     var result = Jobs.result(job, DuelResult.class);
     if (result.walls() < 2
@@ -59,10 +61,11 @@ public record Yardstick(
               + job);
     }
     var candidate = result.slots().getFirst();
+    double pointScale = utility.reward(setup.variant()).scale();
     String summary =
         String.format(
             Locale.ROOT,
-            "%s vs %s, walls=%d hanchan=%d, placement=%.7f +/- %.7f, Tenhou pt=%+.6f +/- %.6f,"
+            "%s vs %s, walls=%d hanchan=%d, placement=%.7f +/- %.7f, %s pt=%+.6f +/- %.6f,"
                 + " Elo=%s (1 wall-clustered SE)",
             candidate.label(),
             result.slots().get(1).label(),
@@ -70,11 +73,21 @@ public record Yardstick(
             result.games(),
             candidate.meanRank(),
             candidate.rankError(),
-            RankUtility.TENHOU_POINTS * candidate.meanUtility(),
-            RankUtility.TENHOU_POINTS * candidate.utilityError(),
+            pointUnit(utility, setup.variant()),
+            pointScale * candidate.meanUtility(),
+            pointScale * candidate.utilityError(),
             elo(seats, candidate.meanRank(), candidate.rankError()));
     context.out().println(summary);
     return Outcome.ok("Measured " + saved.name());
+  }
+
+  /** 点の列に使う単位の名前。ヤードスティックが受け付ける効用の単位だけを扱う。 */
+  static String pointUnit(RankUtility utility, Variant variant) {
+    return switch (utility.reward(variant).unit()) {
+      case TENHOU_PT -> "Tenhou";
+      case JPML_PT -> "JPML";
+      case RANK -> "rank";
+    };
   }
 
   /**

@@ -6,6 +6,7 @@ import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.ScoringYaku;
 import com.epsilon.mahjong.score.WinScore;
+import java.util.List;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -33,7 +34,6 @@ public class JpmlRulesTest {
     int kans = 0;
     int finishedGames = 0;
     int negativeScores = 0;
-    int poorRiichis = 0;
     int lateRiichis = 0;
     for (int step = 0; step < STEPS; step++) {
       Engine engine = games.engine;
@@ -46,8 +46,6 @@ public class JpmlRulesTest {
             negativeScores += view.score(seat) < 0 ? 1 : 0;
           }
           if (offersRiichi(engine.decisions())) {
-            int seat = engine.decisions().seat(0);
-            poorRiichis += view.score(seat) < Variant.DEPOSIT ? 1 : 0;
             lateRiichis += view.liveLeft() < VARIANT.seats() ? 1 : 0;
             Assert.assertTrue(view.liveLeft() >= 1, "no riichi on the last tile");
           }
@@ -90,8 +88,19 @@ public class JpmlRulesTest {
     Assert.assertTrue(riichiWins > 100, riichiWins + " riichi wins");
     Assert.assertTrue(kans > 0, "no kan was made");
     Assert.assertTrue(finishedGames > 100, finishedGames + " games");
-    Assert.assertTrue(poorRiichis > 0, "no riichi was offered below 1000 points");
     Assert.assertTrue(lateRiichis > 0, "no riichi was offered without a next draw");
+  }
+
+  /** 連盟のルールは立直に供託を要さないので、持ち点が 1,000 点未満の席にも立直を出す。 */
+  @Test
+  public void aSeatBelowTheDepositCanDeclareRiichi() {
+    List<String> legal =
+        Scene.withScores(Variant.JPML_4P, 500, 64_500, 25_000, 30_000)
+            .hand(0, "123m456p789s1122z")
+            .draw(0, "3z")
+            .turn()
+            .legal(0);
+    Assert.assertTrue(legal.contains("RIICHI_TSUMOGIRI(W)"), legal.toString());
   }
 
   private static boolean offersRiichi(Decisions decisions) {

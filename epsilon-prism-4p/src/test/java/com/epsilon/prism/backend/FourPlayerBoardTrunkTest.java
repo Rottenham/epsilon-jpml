@@ -19,8 +19,8 @@ public class FourPlayerBoardTrunkTest {
     BoardTrunkScores.verifyBatching(Variant.TENHOU_4P, shape);
   }
 
-  /** 幅 512 の推論カーネルは、静的な共有メモリが 64 KB のバックエンドだけが持つ。 */
-  @Test(groups = "rocm")
+  /** 幅 512 の推論カーネルは、共有メモリを動的に確保できるバックエンド（HIP・CUDA の両方）が持つ。 */
+  @Test(groups = "gpu")
   public void largeBoardBatchingKeepsRowsBitwise() {
     BoardTrunkScores.verifyBatching(Variant.TENHOU_4P, ModelShapes.LARGE_BOARD);
   }

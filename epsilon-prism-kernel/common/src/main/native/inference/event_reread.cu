@@ -340,9 +340,7 @@ __global__ __launch_bounds__(kThreads) void rereadKernel(RereadArgs args) {
   constexpr int kRowTiles = kTile / 16;
   constexpr int kColumns = H / 16 / kWaves;
   static_assert(H % kChunk == 0, "the query projection reads the stream in chunks");
-  static_assert(sizeof(RereadShared<H, kTile>) <= device::kStaticSharedBytes,
-                "the block exceeds the static shared memory of the device");
-  __shared__ RereadShared<H, kTile> shared;
+  RereadShared<H, kTile>& shared = device::sharedTile<RereadShared<H, kTile>>();
   auto& stream = shared.mlp.stream;
   auto& inner = shared.mlp.inner;
 
@@ -536,17 +534,20 @@ void launchReread(int hidden, const RereadArgs& args, gpu::Stream stream) {
   }
   forRereadWidth(hidden, [&](auto width) {
     constexpr int H = decltype(width)::value;
+    constexpr std::size_t bytes = device::sharedBytes<RereadShared<H, kRereadRows<H>>>;
     const dim3 grid((args.transitions + kRereadRows<H> - 1) / kRereadRows<H>);
     forCandidateKeys(args.layout.fixed(), [&](auto keys) {
       // MSVC は外のラムダの constexpr を入れ子のラムダで定数と見ないので、幅を型から取り直す
       constexpr int H = decltype(width)::value;
       constexpr int F = decltype(keys)::value;
       if (!args.events) {
-        rereadKernel<H, F, false><<<grid, dim3(kThreads), 0, stream>>>(args);
+        device::allowShared<RereadShared<H, kRereadRows<H>>>(rereadKernel<H, F, false>, "the event reread");
+        rereadKernel<H, F, false><<<grid, dim3(kThreads), bytes, stream>>>(args);
         return;
       }
       if constexpr (widthCapability(H)->standard) {
-        rereadKernel<H, F, true><<<grid, dim3(kThreads), 0, stream>>>(args);
+        device::allowShared<RereadShared<H, kRereadRows<H>>>(rereadKernel<H, F, true>, "the event reread");
+        rereadKernel<H, F, true><<<grid, dim3(kThreads), bytes, stream>>>(args);
       } else {
         throw std::invalid_argument("event reread of hidden " + std::to_string(H) + " reads the fixed tokens only");
       }

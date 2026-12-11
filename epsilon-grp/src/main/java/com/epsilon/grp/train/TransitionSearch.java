@@ -344,8 +344,8 @@ final class TransitionSearch {
 
   /**
    * 今の結果（{@link #apply} の後）について、半荘が終わるかを記録を作ったエンジンの判定で決め直し、その卓が目標と同じなら true を返す。
-   * 終わるなら、残った供託をトップに渡した点を最終の点と比べる。続くなら、次局の番号・本場・供託を Progression と同じ決め方で
-   * 求めて比べる。
+   * 終わるなら、残った供託をトップに渡した（ルールが渡すなら）点を最終の点と比べる。続くなら、次局の番号・本場・供託を Progression
+   * と同じ決め方で求めて比べる。
    */
   private boolean endsLikeTheRecord() {
     boolean win = outcome.kind().win();
@@ -359,7 +359,7 @@ final class TransitionSearch {
       return false;
     }
     if (targetOver) {
-      if (!win) {
+      if (!win && variant.has(RuleFlag.DEPOSITS_TO_TOP)) {
         Placement.awardDeposits(judged, deposits);
       }
     } else {

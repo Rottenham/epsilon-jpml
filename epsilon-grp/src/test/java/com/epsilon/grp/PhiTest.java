@@ -278,6 +278,16 @@ public class PhiTest {
    * GruSinkhorn は履歴と卓を読み、モデルの値とビット単位で同じ値を返す。履歴を渡さないメソッドは半荘が続く卓を拒み、終局の卓では
    * ネットワークを呼ばずに厳密な効用を返す。
    */
+  /** 連盟の効用は点で決まるが、GruSinkhorn は周辺確率しか出さないので作れない。代わりに使える項目を名指しする。 */
+  @Test
+  public void jpmlRefusesGruSinkhornAndNamesTheAllowedEntries() {
+    GruSinkhorn gru = GrpFixtures.gru(new GruShape(Variant.JPML_4P, 8, 2), 191, 1.0);
+    IllegalArgumentException failure =
+        Assert.expectThrows(IllegalArgumentException.class, () -> Phi.of(gru, RankUtility.JPML));
+    Assert.assertTrue(failure.getMessage().contains("SCORE_SMOOTH"), failure.getMessage());
+    Assert.assertTrue(failure.getMessage().contains("NETWORK"), failure.getMessage());
+  }
+
   @Test
   public void gruEntriesReadTheHistory() {
     GruSinkhorn gru = GrpFixtures.gru(new GruShape(Variant.TENHOU_4P, 8, 2), 83, 1.0);

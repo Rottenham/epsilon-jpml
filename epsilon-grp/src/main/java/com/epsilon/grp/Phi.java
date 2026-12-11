@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * 葉のネットワーク・打ち切りの値・効用のどれかが違う Φ を返すことはない。キーに収まらない卓は、キャッシュを通さずに求める。Φ は卓と、印の
  * もとになる履歴だけで決まる。そのため、スレッド・キャッシュ・呼び出しの順に依らず、ビット単位で同じになる。終局の卓では項目を使わず、順位の
  * 効用 u をそのまま返す（厳密な値）。表を重ねないときは、丸めの差を除いて Σ_i Φ_i = Σ_r u_r が成り立つ。点で決まる効用
- * （{@link RankUtility#JPML}）は点数だけの項目でだけ使える。
+ * （{@link RankUtility#JPML}）は、点数だけの項目（SCORE_RANK・SCORE_SMOOTH）と、浮いた人の数を結果に持つ終局の結果の表を使う
+ * GrpNetwork・LATE で使える。GruSinkhorn は周辺確率しか出さず点を表さないので使えない（作ると IllegalArgumentException）。
  */
 public final class Phi {
 
@@ -199,7 +200,18 @@ public final class Phi {
     boolean outcomesHoldScores =
         (kind == Kind.NETWORK || kind == Kind.LATE) && GrpOutcomes.of(variant).floating();
     if (!utility.rankOnly() && !kind.scoreOnly() && !outcomesHoldScores) {
-      throw new IllegalArgumentException(utility + " needs final scores, which " + kind + " does not model");
+      String allowed =
+          GrpOutcomes.of(variant).floating()
+              ? Kind.SCORE_RANK + ", " + Kind.SCORE_SMOOTH + ", " + Kind.NETWORK + " or " + Kind.LATE
+              : Kind.SCORE_RANK + " or " + Kind.SCORE_SMOOTH;
+      throw new IllegalArgumentException(
+          utility
+              + " needs final scores, which "
+              + kind
+              + " does not model; use "
+              + allowed
+              + " for "
+              + variant);
     }
     lateCache = finalRound == null ? null : new SharedPhiCache(lateSlots, variant.seats());
     sharedCache = model == null ? null : new SharedPhiCache(cacheSizes.shared(), variant.seats());

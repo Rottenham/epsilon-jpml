@@ -45,12 +45,19 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 対局ルールと入力機能に応じた列、語彙、コードと行ライターを提供する。 */
 public final class InputFormat {
+  private static final Logger LOG = LoggerFactory.getLogger(InputFormat.class);
+
   private record Selection(Variant variant, Set<InputFeature> features) {}
 
   private static final Map<Selection, InputFormat> FORMATS = new ConcurrentHashMap<>();
+
+  /** 落とした（ルール, 機能）の印。同じ落とし方を 2 回以上ログに書かない。 */
+  private static final Set<String> REPORTED_DROPS = ConcurrentHashMap.newKeySet();
 
   /** ルールの基本入力形式を返す。 */
   public static InputFormat of(Variant variant) {
@@ -63,10 +70,27 @@ public final class InputFormat {
         features.stream()
             .filter(feature -> feature.appliesTo(variant))
             .collect(Collectors.toUnmodifiableSet());
+    for (InputFeature feature : features) {
+      if (!feature.appliesTo(variant)) {
+        reportDropped(variant, feature);
+      }
+    }
     if (usable.isEmpty()) return of(variant);
     var selection = new Selection(variant, usable);
     return FORMATS.computeIfAbsent(
         selection, key -> new InputFormat(key.variant(), key.features()));
+  }
+
+  /** そのルールで書けない入力機能を落としたことを、ルールと機能の組ごとに 1 回だけ知らせる。 */
+  private static void reportDropped(Variant variant, InputFeature feature) {
+    if (REPORTED_DROPS.add(variant + "/" + feature)) {
+      LOG.warn(
+          "Input feature {} does not apply to {} and is dropped; the input width and fingerprint"
+              + " are those of {} without it",
+          feature,
+          variant,
+          variant);
+    }
   }
 
   public boolean has(InputFeature feature) {

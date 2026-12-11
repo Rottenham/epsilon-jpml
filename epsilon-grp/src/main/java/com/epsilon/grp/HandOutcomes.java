@@ -226,7 +226,8 @@ public final class HandOutcomes {
   }
 
   /**
-   * 終わり方を局の結果に書き込む。席は、次局の親から数えた相対席を絶対席に直して書く。
+   * 終わり方を局の結果に書き込む。席は、次局の親から数えた相対席を絶対席に直して書く。包の席は常に
+   * {@link RoundOutcome#NO_SEAT}（q は包を表さない。{@link OutcomeSection} を参照）。
    *
    * @param main 終わり方の番号
    * @param base 和了者の打点の番号。ダブロンなら相対席の小さい方の和了者の打点

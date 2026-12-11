@@ -1,5 +1,6 @@
 package com.epsilon.grp;
 
+import com.epsilon.mahjong.rules.BaseClass;
 import com.epsilon.mahjong.rules.JpmlScore;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
@@ -65,5 +66,45 @@ public class JpmlFinalRoundTest {
     double[] late = new double[4];
     Phi.late(round, RankUtility.JPML, 1024).values(south4, late);
     Assert.assertEquals(late, phi, TOLERANCE);
+  }
+
+  /**
+   * 連盟のルールは立直に供託を要さないので、局の始めの点が 1,000 点未満の席も立直できる。南 4（親は絶対席 3）で絶対席 0（相対席 1）が
+   * 500 点の卓で、q を親の 500 点オールのツモに寄せ、絶対席 0 が支払う側で立直した確率をほぼ 1 にする。絶対席 0 は供託 1,000 点とツモの
+   * 500 点を払って −1,000 点になり、親が供託を受け取る。p は葉のネットワークがその卓に出す p(π|s′) になる。
+   */
+  @Test
+  public void aSeatBelowTheDepositDeclaresRiichi() {
+    HandOutcomes hands = HandOutcomes.of(JPML);
+    double[] logits = new double[hands.logits()];
+    for (int seat = 0; seat < 4; seat++) {
+      for (RiichiRole role : RiichiRole.values()) {
+        logits[hands.riichiLogit(seat, role)] = -40;
+      }
+    }
+    int tsumo =
+        GrpFixtures.main(hands, OutcomeSection.TSUMO, 0, HandOutcomes.NONE, HandOutcomes.NONE, 0);
+    logits[hands.mainLogit(tsumo)] = 40;
+    logits[hands.gradeLogit(0, WinMethod.TSUMO, BaseClass.B240.ordinal())] = 40;
+    logits[hands.riichiLogit(1, RiichiRole.PAYER)] = 40;
+    OutcomeShape shape = new OutcomeShape(JPML, GrpFixtures.plainFields(), 8);
+    GrpNetwork leaf = GrpFixtures.network(GrpFixtures.shape(JPML, 8, false), 23, 0.7);
+    FinalRound round = FinalRound.of(GrpFixtures.biased(shape, logits), leaf, 0);
+    FinalRoundWorkspace workspace = FinalRoundWorkspace.of(round);
+    int count = GrpOutcomes.of(JPML).count();
+    double[] p = new double[count];
+    round.permutations(
+        new GrpState(JPML, 7, 0, 0, new int[] {500, 54_500, 35_000, 30_000}), workspace, p);
+    Assert.assertTrue(
+        workspace.terminalMass() < 1e-12, "terminal mass " + workspace.terminalMass());
+    double[] renchan = new double[count];
+    leaf.permutations(
+        new GrpState(JPML, 7, 1, 0, new int[] {-1_000, 54_000, 34_500, 32_500}),
+        GrpWorkspace.of(GrpFixtures.shape(JPML, 8, false)),
+        renchan);
+    for (int permutation = 0; permutation < count; permutation++) {
+      Assert.assertEquals(
+          p[permutation], renchan[permutation], TOLERANCE, "permutation " + permutation);
+    }
   }
 }

@@ -198,7 +198,7 @@ CandidatePackLayout describeCandidatePack(const PlanShape& shape, const WidthCap
                 s.channels <= kMaxBoardChannels && s.channels % 16 == 0 && s.groups > 0 && s.groups < 31 &&
                 s.entries > 0 && s.entries <= kMaxDepth && (s.boards == s.entries || s.boards == s.entries + a.depth),
             "invalid board stages");
-    require(a.tiles <= 64 && s.nuki >= -1 && s.nuki < a.tiles &&
+    require(a.tiles <= 64 && s.nuki >= board::kNoNuki && s.nuki < a.tiles &&
                 shape.memberships.size() == static_cast<size_t>(a.tiles) * a.tiles,
             "invalid board tile layout");
     for (int bits : shape.memberships)

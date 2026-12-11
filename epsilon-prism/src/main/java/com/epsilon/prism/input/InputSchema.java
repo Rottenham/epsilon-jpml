@@ -1102,7 +1102,7 @@ public final class InputSchema {
     RENCHAN(1f, w -> w.renchan() ? 1f : 0f),
     /** 包が成り立つ。 */
     PAO(1f, w -> w.pao() ? 1f : 0f),
-    /** 裏ドラが乗りうる（立直している）。 */
+    /** 裏ドラが乗りうる（ルールが裏ドラを数え、かつ立直している）。 */
     URA_ELIGIBLE(1f, w -> w.uraEligible() ? 1f : 0f);
 
     private final float scale;

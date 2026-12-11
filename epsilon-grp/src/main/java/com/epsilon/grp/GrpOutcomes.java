@@ -12,7 +12,8 @@ import java.util.Objects;
 /**
  * GRP が確率を出す終局の結果の表。ルールごとに 1 つ持つ。天鳳のルールでは、結果は最終順位の順列（{@link RankPermutations}）そのもの。
  * JPML では順位点が浮いた人の数でも変わるので、結果は順列と浮いた人の数（0〜S）の組で、番号は 順列 × (S ＋ 1) ＋ 浮いた人の数。浮いた人は
- * 最終の点が {@link JpmlScore#TARGET} 以上の人で、順位の上から浮いた人の数だけが浮いている。同点で順位点を分け合うことは表さない。
+ * 最終の点が {@link JpmlScore#TARGET} 以上の人で、順位の上から浮いた人の数だけが浮いている。同点の席は、点の順序と両立する順列
+ * （同点の席の間で順位を入れ替えたもの）に一様に分け合うので、順位点は {@link JpmlScore#points} と同じく分け合う（{@link #addRealized}）。
  * どのメソッドもメモリを確保しない。
  */
 public final class GrpOutcomes {
@@ -78,19 +79,84 @@ public final class GrpOutcomes {
   }
 
   /**
-   * 終局の点で決まる結果の番号を返す。順位は {@link RankPermutations#realized} と同じ。
+   * 終局の点で決まる結果の番号を返す。順位は {@link RankPermutations#realized} と同じで、同点なら起家に近い席が上。同点の席が
+   * 順位点を分け合う確率は {@link #addRealized} が、分け合った順位点は {@link #expectedRankPoints} が表す。
    *
    * @param finalScores 絶対席ごとの最終の点
    * @param dealer 親の絶対席。結果の席は、この席を 0 とする相対席
    */
   public int realized(int[] finalScores, int dealer) {
-    int floating = 0;
-    if (floatings > 1) {
-      for (int score : finalScores) {
-        floating += score >= JpmlScore.TARGET ? 1 : 0;
+    return permutations.realized(finalScores, dealer) * floatings + floatingCount(finalScores);
+  }
+
+  /**
+   * 終局の点で決まる結果の確率を足す。点の順位と両立する順列に weight を等分するので、同点の席は入れ替えた順列にも分かれ、Φ の
+   * 順位点は {@link JpmlScore#points} と同じく分け合う。天鳳のルールでは同点を起家に近い席が上とする 1 つの結果に足す。
+   *
+   * @param out 結果ごとの確率に足す先（長さは結果の数）
+   * @param finalScores 絶対席ごとの最終の点
+   * @param dealer 親の絶対席
+   * @param weight 足す確率
+   */
+  public void addRealized(double[] out, int[] finalScores, int dealer, double weight) {
+    if (out.length != count) {
+      throw new IllegalArgumentException("Expected " + count + " values, got " + out.length);
+    }
+    if (finalScores.length != seats) {
+      throw new IllegalArgumentException(
+          variant + " needs " + seats + " scores, got " + finalScores.length);
+    }
+    Objects.checkIndex(dealer, seats);
+    if (floatings == 1) {
+      out[permutations.realized(finalScores, dealer)] += weight;
+      return;
+    }
+    int floating = floatingCount(finalScores);
+    int agreeing = 0;
+    for (int permutation = 0; permutation < permutations.count(); permutation++) {
+      agreeing += agreesWithScores(finalScores, dealer, permutation) ? 1 : 0;
+    }
+    double share = weight / agreeing;
+    for (int permutation = 0; permutation < permutations.count(); permutation++) {
+      if (agreesWithScores(finalScores, dealer, permutation)) {
+        out[permutation * floatings + floating] += share;
       }
     }
-    return permutations.realized(finalScores, dealer) * floatings + floating;
+  }
+
+  /**
+   * 終局の点から、席ごとの順位点の期待値を書く。同点の席は、点の順序と両立する順列に一様に分け合うので、{@link JpmlScore#points}
+   * と同じ分け合いになる。浮いた人の数は点から決まる。
+   *
+   * @param finalScores 絶対席ごとの最終の点
+   * @param dealer 親の絶対席。結果の席は、この席を 0 とする相対席
+   * @param out 出力先（長さ S。絶対席の順）
+   * @throws IllegalStateException 浮いた人の数を表さないルールのとき
+   */
+  public void expectedRankPoints(int[] finalScores, int dealer, double[] out) {
+    if (floatings == 1) {
+      throw new IllegalStateException(variant + " outcomes do not hold the floating count");
+    }
+    int floating = floatingCount(finalScores);
+    if (out.length != seats) {
+      throw new IllegalArgumentException(
+          variant + " needs " + seats + " values, got " + out.length);
+    }
+    Objects.checkIndex(dealer, seats);
+    Arrays.fill(out, 0);
+    int agreeing = 0;
+    for (int permutation = 0; permutation < permutations.count(); permutation++) {
+      if (agreesWithScores(finalScores, dealer, permutation)) {
+        agreeing++;
+        for (int seat = 0; seat < seats; seat++) {
+          out[Seats.absolute(dealer, seat, seats)] +=
+              JpmlScore.rankPoints(floating, permutations.rank(permutation, seat));
+        }
+      }
+    }
+    for (int seat = 0; seat < seats; seat++) {
+      out[seat] /= agreeing;
+    }
   }
 
   /**
@@ -185,6 +251,41 @@ public final class GrpOutcomes {
 
   private static double rawPoints(double score) {
     return (score - JpmlScore.TARGET) / 1000.0 / JpmlScore.POINTS_PER_UTILITY;
+  }
+
+  /** 浮いた人の数（{@link JpmlScore#TARGET} 以上の席の数）。 */
+  private int floatingCount(int[] finalScores) {
+    if (finalScores.length != seats) {
+      throw new IllegalArgumentException(
+          variant + " needs " + seats + " scores, got " + finalScores.length);
+    }
+    if (floatings == 1) {
+      return 0;
+    }
+    int floating = 0;
+    for (int score : finalScores) {
+      floating += score >= JpmlScore.TARGET ? 1 : 0;
+    }
+    return floating;
+  }
+
+  /** 順列の順位が、点の大小関係と両立するなら true。同点の席どうしの順位は問わない。 */
+  private boolean agreesWithScores(int[] finalScores, int dealer, int permutation) {
+    for (int seat = 0; seat < seats; seat++) {
+      int score = finalScores[Seats.absolute(dealer, seat, seats)];
+      int rank = permutations.rank(permutation, seat);
+      for (int other = seat + 1; other < seats; other++) {
+        int otherScore = finalScores[Seats.absolute(dealer, other, seats)];
+        int otherRank = permutations.rank(permutation, other);
+        if (score > otherScore && rank >= otherRank) {
+          return false;
+        }
+        if (score < otherScore && rank <= otherRank) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   private void requireLengths(double[] probabilities, double[] out, int outLength) {

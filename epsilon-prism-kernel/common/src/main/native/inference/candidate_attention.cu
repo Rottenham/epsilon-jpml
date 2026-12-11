@@ -365,6 +365,11 @@ struct DictionaryCandidate : SegmentedCandidate {
   Span<uint16_t> attentionState;
 };
 
+// 候補層のカーネルの作業領域。遷移の数え上げを使う形は辞書の行数、それ以外は幅ごとの行数を受け持つ。
+template <int H, class Extra>
+using CandidateTile =
+    CandidateShared<H, std::is_same_v<Extra, DictionaryCandidate> ? kDictionaryRows : kCandidateRows<H>>;
+
 template <int H, int F, bool kValue, CandidatePhase Phase = CandidatePhase::kFull, class Extra>
 __global__ __launch_bounds__(kThreads) void candidateKernel(CandidateArgs args, Extra extra) {
   constexpr bool kCoreLayout = !std::is_same_v<Extra, BasicCandidate>;
@@ -376,9 +381,7 @@ __global__ __launch_bounds__(kThreads) void candidateKernel(CandidateArgs args, 
   constexpr int kParts = H / 32;  // RMSNorm でスレッドが受け持つ H/4 列（4 スレッドで 1 行）に含まれる 16 バイトの数
   static_assert(kCoreLayout ? A >= kChunk : A == kChunk, "invalid candidate query workspace width");
   static_assert(H % kChunk == 0, "the query projection reads the stream in chunks");
-  static_assert(sizeof(CandidateShared<H, kTile>) <= device::kStaticSharedBytes,
-                "candidate tile exceeds static shared memory");
-  __shared__ CandidateShared<H, kTile> shared;
+  CandidateTile<H, Extra>& shared = device::sharedTile<CandidateTile<H, Extra>>();
   auto& stream = shared.mlp.stream;
   auto& inner = shared.mlp.inner;
 
@@ -709,12 +712,15 @@ __global__ __launch_bounds__(kThreads) void candidateAttentionKernel(CandidateAr
 // ΣC と K を持つ候補層の最後の段を起動する。B を書かない実体（2 段目が B を書く形）は、2 段目を持つ幅でだけ作る。
 template <int H, int F, CandidatePhase Phase, class Extra>
 void launchValued(const CandidateArgs& args, const Extra& extra, dim3 grid, gpu::Stream stream) {
+  constexpr std::size_t bytes = device::sharedBytes<CandidateTile<H, Extra>>;
   if (args.writeValue) {
-    candidateKernel<H, F, true, Phase><<<grid, dim3(kThreads), 0, stream>>>(args, extra);
+    device::allowShared<CandidateTile<H, Extra>>(&candidateKernel<H, F, true, Phase, Extra>, "the candidate layer");
+    candidateKernel<H, F, true, Phase><<<grid, dim3(kThreads), bytes, stream>>>(args, extra);
     return;
   }
   if constexpr (widthCapability(H)->reread) {
-    candidateKernel<H, F, false, Phase><<<grid, dim3(kThreads), 0, stream>>>(args, extra);
+    device::allowShared<CandidateTile<H, Extra>>(&candidateKernel<H, F, false, Phase, Extra>, "the candidate layer");
+    candidateKernel<H, F, false, Phase><<<grid, dim3(kThreads), bytes, stream>>>(args, extra);
   } else {
     throw std::invalid_argument("the candidate layer of hidden " + std::to_string(H) + " writes the discard value");
   }
@@ -730,7 +736,11 @@ void launchKeys(int hidden, const CandidateArgs& args, Span<const uint16_t> coun
       launchValued<H, F, CandidatePhase::kFull>(args, extra, grid, stream);
       return;
     }
-    candidateKernel<H, F, true, CandidatePhase::kPrepare><<<grid, dim3(kThreads), 0, stream>>>(args, extra);
+    constexpr std::size_t bytes = device::sharedBytes<CandidateTile<H, DictionaryCandidate>>;
+    device::allowShared<CandidateTile<H, DictionaryCandidate>>(
+        &candidateKernel<H, F, true, CandidatePhase::kPrepare, DictionaryCandidate>, "the candidate layer");
+    candidateKernel<H, F, true, CandidatePhase::kPrepare>
+        <<<grid, dim3(kThreads), bytes, stream>>>(args, extra);
     candidateAttentionKernel<H, F><<<grid, dim3(kThreads), 0, stream>>>(args, segments, hot, attentionState);
     launchValued<H, F, CandidatePhase::kFinish>(args, extra, grid, stream);
   });
@@ -747,10 +757,14 @@ void launchKeys(int hidden, const CandidateArgs& args, Span<const uint16_t> coun
 }
 template <int F>
 void launchKeys(const CandidateArgs& args, dim3 grid, gpu::Stream stream) {
+  using Tile = CandidateTile<kWidthFolded.width, BasicCandidate>;
+  constexpr std::size_t bytes = device::sharedBytes<Tile>;
+  device::allowShared<Tile>(&candidateKernel<kWidthFolded.width, F, true, CandidatePhase::kFull, BasicCandidate>,
+                            "the candidate layer");
   if (args.writeValue) {
-    candidateKernel<kWidthFolded.width, F, true><<<grid, dim3(kThreads), 0, stream>>>(args, BasicCandidate{});
+    candidateKernel<kWidthFolded.width, F, true><<<grid, dim3(kThreads), bytes, stream>>>(args, BasicCandidate{});
   } else {
-    candidateKernel<kWidthFolded.width, F, false><<<grid, dim3(kThreads), 0, stream>>>(args, BasicCandidate{});
+    candidateKernel<kWidthFolded.width, F, false><<<grid, dim3(kThreads), bytes, stream>>>(args, BasicCandidate{});
   }
 }
 }  // namespace

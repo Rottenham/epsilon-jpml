@@ -15,6 +15,7 @@ import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.TestSettings;
 import com.epsilon.prism.app.PrismApp;
 import com.epsilon.prism.collect.Sampling;
+import com.epsilon.prism.core.AgariOrder;
 import com.epsilon.prism.core.ClassTables;
 import com.epsilon.prism.core.DecisionClass;
 import com.epsilon.prism.core.TwinDiscard;
@@ -349,6 +350,21 @@ public class PrismSettingsTest {
             outside + "confirmMargin=0.01",
             outside + "every=0",
             outside + "from=0"));
+  }
+
+  /**
+   * 和了順序の証明は順位だけで終局を証明するので、点で決まる効用（連盟）の run では受け付けない。天鳳の run では受け付ける。
+   */
+  @Test
+  public void certifiedAgariOrderIsRefusedForPointUtilities() {
+    rejects(
+        "fit.agariOrder",
+        "rank-only",
+        "run.variant=JPML_4P",
+        "run.utility=JPML",
+        "fit.agariOrder=CERTIFIED");
+    Assert.assertEquals(
+        TestSettings.of("fit.agariOrder=CERTIFIED").fit().agariOrder(), AgariOrder.Mode.CERTIFIED);
   }
 
   @Test

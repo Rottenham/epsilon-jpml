@@ -6,6 +6,7 @@ import com.epsilon.mahjong.action.Action.Type;
 import com.epsilon.mahjong.action.Meld;
 import com.epsilon.mahjong.action.Meld.AkaSource;
 import com.epsilon.mahjong.action.Meld.RelativeSource;
+import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.ScoringYaku;
 import com.epsilon.mahjong.score.WinScore;
 import com.epsilon.mahjong.tile.Tiles;
@@ -159,6 +160,37 @@ public class LegalTest {
         List.of("RIICHI_DAHAI(E)", "RIICHI_TSUMOGIRI(S)"));
   }
 
+  /**
+   * 連盟の空聴は、待ちの牌の 4 枚が全て自分の純手牌と自分の面子にある状態だけ。河・表示牌・他家の面子は数えないので、待ちの牌が河に全て
+   * 見えていても立直できる。2m を暗槓して 13m で待つ手は、待ちの 2m が自分の手の内に 4 枚ある空聴で、立直できない。天鳳はどちらでも
+   * 立直できる。
+   */
+  @Test
+  public void jpmlRiichiNeedsAnOwnWait() {
+    List<String> both = List.of("RIICHI_DAHAI(E)", "RIICHI_TSUMOGIRI(S)");
+    Assert.assertEquals(riichiDiscards(Variant.JPML_4P, ""), both);
+    Assert.assertEquals(riichiDiscards(Variant.JPML_4P, "111z"), both);
+    Assert.assertEquals(riichiDiscards(Variant.JPML_4P, "111222z"), both);
+    Assert.assertEquals(riichiDiscards(Variant.TENHOU_4P, "111222z"), both);
+    Assert.assertEquals(
+        Scene.first(Variant.JPML_4P)
+            .indicator("1z")
+            .river(1, "11z222z")
+            .hand(0, "123m456p789s123p1z")
+            .draw(0, "2z")
+            .turn()
+            .legal(0)
+            .stream()
+            .filter(name -> name.startsWith("RIICHI"))
+            .toList(),
+        both);
+    Assert.assertFalse(
+        ownWaitRiichi(Variant.JPML_4P)
+            .stream()
+            .anyMatch(name -> name.startsWith("RIICHI")));
+    Assert.assertTrue(ownWaitRiichi(Variant.TENHOU_4P).contains("RIICHI_TSUMOGIRI(9p)"));
+  }
+
   /** 槓できるのは、場の槓が 4 つ未満で、山の残りが 1 枚以上のときだけ。 */
   @Test
   public void kansNeedFewerThanFourKansAndATileLeft() {
@@ -186,6 +218,20 @@ public class LegalTest {
     Assert.assertEquals(
         inRiichi("1111m23m456p789s5s").draw(0, "0s").turn().legal(0),
         List.of("TSUMO_AGARI", "DAHAI_TSUMOGIRI_AKA(5sr)"));
+  }
+
+  /**
+   * 立直中の暗槓は、連盟の「手牌構成が変わらない」を待ちの集合の一致で近似する。111m234m567p789s1z に 1m を引いた手は、
+   * 暗槓の前も後も 1z の単騎待ちなので許す。3334m456p789s111z に 3m を引いた手は、暗槓で待ちが変わるので許さない。
+   */
+  @Test
+  public void riichiAnkanApproximatesTheUnchangedShapeByTheWaitSet() {
+    Assert.assertEquals(
+        inRiichi(Variant.JPML_4P, "111m234m567p789s1z").draw(0, "1m").turn().legal(0),
+        List.of("ANKAN(1m)", "DAHAI_TSUMOGIRI(1m)"));
+    Assert.assertEquals(
+        inRiichi(Variant.JPML_4P, "3334m456p789s111z").draw(0, "3m").turn().legal(0),
+        List.of("DAHAI_TSUMOGIRI(3m)"));
   }
 
   /** 鳴いた後の打牌は、喰い替えになる牌（ポンは鳴いた種類、チーは鳴いた種類と筋の喰い替えになる種類）を除き、手番の打牌と同じ順に並べる。 */
@@ -315,9 +361,14 @@ public class LegalTest {
     return Meld.of(Legal.callMeld(view, code));
   }
 
-  /** 席 0 が 9p を宣言牌にして立直した手。 */
+  /** 席 0 を立直にして、9p を切った後の手。 */
   private static Scene inRiichi(String hand) {
     return Scene.first().hand(0, hand).river(0, "9p").riichi(0);
+  }
+
+  /** ルールを指定して、席 0 を立直にした後の手。 */
+  private static Scene inRiichi(Variant variant, String hand) {
+    return Scene.first(variant).hand(0, hand).river(0, "9p").riichi(0);
   }
 
   /** 123m456p789s1122z の手に 3z をツモったとき、3z をツモ切りする立直が合法手に出るか。 */
@@ -328,6 +379,32 @@ public class LegalTest {
         .turn()
         .legal(0)
         .contains("RIICHI_TSUMOGIRI(W)");
+  }
+
+  /** 123m456p789s123p の 4 面子に 1z と 2z を持ち、2z をツモった局面で、席 1 の河に river を置いたときの立直の打牌。 */
+  private static List<String> riichiDiscards(Variant variant, String river) {
+    Scene scene = Scene.first(variant);
+    if (!river.isEmpty()) {
+      scene.river(1, river);
+    }
+    return scene
+        .hand(0, "123m456p789s123p1z")
+        .draw(0, "2z")
+        .turn()
+        .legal(0)
+        .stream()
+        .filter(name -> name.startsWith("RIICHI"))
+        .toList();
+  }
+
+  /** 2m を暗槓し、13m で 2m を待つ手に 9p をツモったときの合法手。待ちの 2m は自分の暗槓に 4 枚ある。 */
+  private static List<String> ownWaitRiichi(Variant variant) {
+    return Scene.first(variant)
+        .ankan(0, "2m")
+        .hand(0, "13m456p789s77z")
+        .draw(0, "9p")
+        .turn()
+        .legal(0);
   }
 
   /** 1m を 4 枚持つ手に 5z をツモったときの合法手。 */

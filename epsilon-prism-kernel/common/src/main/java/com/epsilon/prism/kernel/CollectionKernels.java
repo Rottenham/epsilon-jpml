@@ -12,12 +12,6 @@ import java.util.Set;
 public final class CollectionKernels {
   private CollectionKernels() {}
 
-  /** 静的な共有メモリが 48 KB のバックエンドは、NarrowSharedMaxWidth を超える幅のカーネルを持たない。 */
-  private static boolean compiledWidth(int hidden, Backend backend) {
-    return backend != Backend.CUDA
-        || hidden <= CollectionCapabilities.limit("NarrowSharedMaxWidth");
-  }
-
   /** 盤の段を実行できる形か（全トークンの層が 1 つ・ΣC と区分の表を持つ候補層・因果マスク無し）。 */
   private static boolean supportsBoard(ModelSchema.Model m) {
     var board = m.boards().getFirst();
@@ -44,7 +38,6 @@ public final class CollectionKernels {
         || request.use() != Use.COLLECTION
         || request.precision() != ModelSchema.Element.BF16
         || !CollectionCapabilities.supports(m.hidden(), segments, stages)
-        || !compiledWidth(m.hidden(), backend)
         || m.headWidth() != CollectionArchitecture.HEAD_WIDTH
         || m.heads() * (long) m.headWidth() != m.hidden() / 2
         || m.layers().size() < CollectionArchitecture.MIN_DEPTH

@@ -209,8 +209,8 @@ public class HipForwardTest {
     checkV4KernelArm(arm, shape);
   }
 
-  /** 幅 512 の推論カーネルは、静的な共有メモリが 64 KB のバックエンドだけが持つ。 */
-  @Test(groups = "rocm")
+  /** 幅 512 の推論カーネルは、共有メモリを動的に確保できるバックエンド（HIP・CUDA の両方）が持つ。 */
+  @Test(groups = "gpu")
   public void largeV4KernelScoresMatchEager() throws IOException {
     checkV4KernelArm("V4-hidden-512", ModelShapes.LARGE_BOARD);
   }

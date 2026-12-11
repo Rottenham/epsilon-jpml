@@ -57,4 +57,15 @@ public class InputFormatTest {
           "JPML shares the four-player fingerprint so the Tenhou weights load");
     }
   }
+
+  /** 連盟には途中流局が無いので、その機能だけを求めても基本の形式に落ちる。 */
+  @Test
+  public void aFeatureTheVariantCannotWriteFallsBackToTheBaseFormat() {
+    Assert.assertFalse(
+        InputFormat.of(Variant.JPML_4P, EnumSet.allOf(InputFeature.class))
+            .has(InputFeature.ABORTIVE_DISCARDS));
+    Assert.assertSame(
+        InputFormat.of(Variant.JPML_4P, Set.of(InputFeature.ABORTIVE_DISCARDS)),
+        InputFormat.of(Variant.JPML_4P));
+  }
 }

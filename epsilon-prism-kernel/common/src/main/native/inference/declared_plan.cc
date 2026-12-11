@@ -128,7 +128,7 @@ PlanShape declaredPlan(const uint8_t* data, size_t length, int abi, PlanShape sh
                    b.red,
                    b.melds,
                    b.green,
-                   b.nukiTile - 1,
+                   board::nukiToken(b.nukiTile),
                    b.rawChannels,
                    b.meldKinds};
     shape.memberships.assign(b.memberships.begin(), b.memberships.end());

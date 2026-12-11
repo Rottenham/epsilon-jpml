@@ -82,15 +82,24 @@ public enum RankUtility {
     return this != JPML;
   }
 
+  /** 連盟の効用は四人打ちだけの規則なので、三人打ちの卓や点を渡すと IllegalArgumentException を投げる。 */
+  private void requireFourPlayers(Variant variant) {
+    if (this == JPML && variant.seats() != 4) {
+      throw new IllegalArgumentException(this + " is a four-player rule, not " + variant);
+    }
+  }
+
   public double value(Variant variant, int rank) {
     if (!rankOnly()) {
       throw new IllegalStateException(this + " depends on the final scores, not only on the rank");
     }
+    requireFourPlayers(variant);
     return bySeats[variant.seats()][rank];
   }
 
   /** 終局の卓の、席ごとの効用を書く。 */
   public void finalValues(TableState table, double[] out) {
+    requireFourPlayers(table.variant());
     if (rankOnly()) {
       for (int seat = 0; seat < out.length; seat++) out[seat] = value(table.variant(), table.rank(seat));
     } else {
@@ -100,6 +109,7 @@ public enum RankUtility {
 
   /** 席ごとの終局の点から、席ごとの効用を書く。 */
   public void finalValues(Variant variant, int[] scores, double[] out) {
+    requireFourPlayers(variant);
     if (rankOnly()) {
       for (int seat = 0; seat < out.length; seat++) out[seat] = value(variant, Placement.rank(scores, seat));
     } else {
@@ -119,6 +129,7 @@ public enum RankUtility {
    * @return 報酬
    */
   public RankReward reward(Variant variant) {
+    requireFourPlayers(variant);
     double scale = scales[variant.seats()];
     double[] utilities = bySeats[variant.seats()];
     List<Double> ranks = new ArrayList<>(utilities.length);

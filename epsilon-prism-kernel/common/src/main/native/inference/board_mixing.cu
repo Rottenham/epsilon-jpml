@@ -138,12 +138,18 @@ void linear(const uint16_t* x, const uint16_t* w, const float* bias, int rows, i
   checkLaunch();
 }
 
+// 牌の入力のドラの枚数の列から作る値（枚数そのもの）。抜きドラのあるルールだけ、抜きドラの牌を 1 枚引く。抜きドラのないルールの
+// kNoNuki はどの牌の番号とも一致しないので、番号 0 の牌もそのまま読む。
+__device__ int doraChannel(int dora, int tile, int nuki) {
+  return nuki != kNoNuki && tile == nuki ? dora - 1 : dora;
+}
+
 __device__ void rawInput(Shape s, const uint8_t* cols, int seats, int tile, uint16_t* out) {
   for (int i = 0; i < 4; i++) {
     out[i] = pack(cols[s.hand] > i);
     out[4 + i] = pack(cols[s.unseen] > i);
   }
-  out[8] = pack((int(cols[s.dora]) - (tile == s.nuki)) * 0.25f);
+  out[8] = pack(doraChannel(cols[s.dora], tile, s.nuki) * 0.25f);
   out[9] = pack(cols[s.red]);
   out[10] = pack(cols[s.green]);
   int next = kMeldChannel;
@@ -485,6 +491,14 @@ size_t scratchElements(const Shape& s, int h) {
   return size_t(kChunk) * (s.channels + std::max(h, s.groups * s.channels));
 }
 
+void rawChannels(const Shape& s, const uint8_t* categories, int stride, int seats, int tiles, int rows,
+                 uint16_t* out, Stream stream) {
+  const int tokens = rows * tiles;
+  if (tokens <= 0) return;
+  rawTiles<<<(tokens + 127) / 128, 128, 0, stream>>>(s, categories, stride, seats, tiles, out, tokens);
+  checkLaunch();
+}
+
 void mix(const Shape& s, BoardWeights w, bool entry, Neighbors neighbors, const uint8_t* categories, int stride,
          int rows, int seats, int tiles, int h, float eps, uint16_t* x, uint16_t* scratch, Stream stream,
          const float* nextGain, uint16_t* normalized) {
@@ -507,9 +521,7 @@ void mix(const Shape& s, BoardWeights w, bool entry, Neighbors neighbors, const 
     normalize(residual, w.gain, eps, n, h, work, stream);
     linear(work, w.down, nullptr, n, h, c - raw, u + raw, stream, Output::kPlain, c);
     if (entry) {
-      rawTiles<<<(n + 127) / 128, 128, 0, stream>>>(s, categories + size_t(start) * tiles * stride, stride, seats,
-                                                    tiles, u, n);
-      checkLaunch();
+      rawChannels(s, categories + size_t(start) * tiles * stride, stride, seats, tiles, n / tiles, u, stream);
     }
     groupSums<<<dim3(n, s.groups), c, 0, stream>>>(u, neighbors, tiles, c, s.groups, work);
     checkLaunch();

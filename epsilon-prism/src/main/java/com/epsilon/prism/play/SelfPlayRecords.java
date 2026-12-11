@@ -228,10 +228,15 @@ public final class SelfPlayRecords {
               candidateSeat(gameId, seat, seats, names.length) ? candidate.name() : opponent.name();
         }
         String id = Long.toString(gameId);
+        boolean mjai = variant == Variant.JPML_4P;
         RecordedGame game =
             recorder.gameEnded(
-                last, new RecordedGame.Meta(id, RecordedGame.Source.TENHOU, Arrays.asList(names)));
-        if (variant == Variant.JPML_4P) {
+                last,
+                new RecordedGame.Meta(
+                    id,
+                    mjai ? RecordedGame.Source.MJAI : RecordedGame.Source.TENHOU,
+                    Arrays.asList(names)));
+        if (mjai) {
           save(out.resolve(id + MJAI_SUFFIX), MjaiCodec.write(game));
         } else {
           save(out.resolve(id + SUFFIX), TenhouXml.write(game));

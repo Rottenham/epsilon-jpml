@@ -2,6 +2,7 @@ package com.epsilon.grp;
 
 import com.epsilon.mahjong.rules.Progression;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -184,7 +185,8 @@ public final class FinalRoundReference {
     for (int index = 0; index < hands.factorCount(main); index++) {
       int seat = hands.factorSeat(main, index);
       int absolute = Seats.absolute(dealer, seat, seats);
-      if (start.score(absolute) < Variant.DEPOSIT) {
+      if (variant.has(RuleFlag.RIICHI_NEEDS_DEPOSIT)
+          && start.score(absolute) < Variant.DEPOSIT) {
         continue;
       }
       declared[factors] = outcomes.probability(hands.riichiTerm(main, seat, true));

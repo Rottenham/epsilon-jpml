@@ -17,6 +17,7 @@ import com.epsilon.grp.FinalRound;
 import com.epsilon.mahjong.rules.RankReward;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
+import com.epsilon.prism.core.AgariOrder;
 import com.epsilon.prism.core.ClassTables;
 import com.epsilon.prism.core.DecisionClass;
 import com.epsilon.prism.eval.OpponentRules;
@@ -44,6 +45,7 @@ import java.util.Set;
  *       席の数になる。
  *   <li>PRISM の王者との決闘は「良い」の判定だけで昇格させ、確かめの卓を打たないので、確かめの卓を書いた卓は拒む。
  *   <li>LATE のモードを使い始める設定は、最後の局を数え上げられるルール（{@link FinalRound#VARIANTS}）でだけ受け付ける。
+ *   <li>和了順序の証明（CERTIFIED）は順位だけで決まる効用のルールでだけ受け付ける。
  *   <li>まとめ直しは TEMPO の反復をたどり直すので、TEMPO を使う設定でだけ受け付ける。
  * </ul>
  *
@@ -102,6 +104,14 @@ public record PrismSettings(
     requireClasses("labels.rollin", labels.rollin().keySet(), variant);
     requireClasses("fit.temperature", fit.temperature().keySet(), variant);
     requireSubset("fit.mainRowWeight", fit.mainRowWeight().keySet(), variant);
+    if (fit.agariOrder() == AgariOrder.Mode.CERTIFIED && !run.utility().rankOnly()) {
+      throw new InvalidSetting(
+          "fit.agariOrder",
+          AgariOrder.Mode.CERTIFIED
+              + " needs a rank-only utility, and "
+              + variant
+              + " scores points");
+    }
     requireClasses("noise.rates.table", noise.rates().table().keySet(), variant);
     requireSubset("noise.rates.allActions", noise.rates().allActions(), variant);
     requireSubset("noise.rates.open", noise.rates().open().keySet(), variant);

@@ -21,7 +21,8 @@ import com.epsilon.mahjong.tile.Tiles;
  *
  * <p>槓できるのは、場の槓が 4 未満で、山の残りが 1 枚以上のとき。面子にできない種類（北を鳴けないルールの北）は槓できない。北抜きは、
  * 北を抜くルールで北を持ち、山の残りが 1 枚以上のとき。立直できるのは、門前（暗槓と北抜きは門前を崩さない）で、持ち点が 1000 点以上、
- * 山の残りが立直に要る枚数以上のとき。立直の打牌にできるのは、打った後の 13 枚に形の上の待ちが残る牌だけ。九種九牌は、鳴き・暗槓・
+ * 山の残りが立直に要る枚数以上のとき。立直の打牌にできるのは、打った後の 13 枚に形の上の待ちが残る牌だけで、連盟のルールでは加えて
+ * 待ちの牌が自分の純手牌と自分の面子にそろっていないことが要る（河・表示牌・他家の面子は数えない）。九種九牌は、鳴き・暗槓・
  * 加槓・北抜きの無い局で、自分の最初のツモのときに么九牌が 9 種以上あれば宣言できる。
  *
  * <p>鳴いた後の打牌、鳴いてできる面子、純手牌の赤 5 を求める公開メソッドは、席のビューだけを読む。そのため、エンジンの外（牌譜、
@@ -82,7 +83,7 @@ public final class Legal {
         decisions.add(NUKI_CODE);
       }
       if (mayRiichi(state, hand, seat)) {
-        addRiichiDiscards(hand, drawn, draw.red(), reds, decisions, ws);
+        addRiichiDiscards(hand, drawn, draw.red(), reds, decisions, state, ws);
       }
       for (long kinds = hand.shape().kinds(); kinds != 0; kinds &= kinds - 1) {
         addDiscards(
@@ -333,7 +334,11 @@ public final class Legal {
     }
   }
 
-  /** 立直中に暗槓できるなら true。ツモの前の 13 枚と、その種類を暗槓にした後の手とで、形の上の待ちが同じときに限る。 */
+  /**
+   * 立直中に暗槓できるなら true。天鳳の規則は待ちが変わらないことで、そのまま比べる。連盟の「手牌構成が変わらない」
+   * （ナレリカン）は待ちの形（分解）まで同じことを求めるが、ここでは待ちの牌の集合だけを比べる近似にする。同じ待ちの集合に
+   * なる別の分解は許す。
+   */
   private static boolean keepsWaits(Hand hand, int kind, RuleWorkspace ws) {
     HandShape probe = ws.probe();
     probe.copyFrom(hand.shape());
@@ -361,9 +366,33 @@ public final class Legal {
     return true;
   }
 
-  /** 立直の打牌を足す。足すのは、打った後の 13 枚に形の上の待ちが残る種類だけ。 */
+  /** 待ちの種類のうち、自分の純手牌と自分の面子に 4 枚そろっていないものがあるなら true。空聴は、待ちの牌が全て自分の手の内にある状態。 */
+  private static boolean hasLiveWait(long waits, Hand hand, HandShape concealed) {
+    for (long rest = waits; rest != 0; rest &= rest - 1) {
+      int kind = Long.numberOfTrailingZeros(rest);
+      int own = concealed.count(kind);
+      for (int index = 0; index < hand.meldCount(); index++) {
+        Meld meld = Meld.of(hand.meld(index));
+        for (int tile = 0; tile < meld.size(); tile++) {
+          own += meld.tile(tile) == kind ? 1 : 0;
+        }
+      }
+      if (own < Tiles.COPIES) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 立直の打牌を足す。足すのは、打った後の 13 枚に形の上の待ちが残り、連盟のルールでは待ちの牌が自分の手の内にそろっていない種類だけ。 */
   private static void addRiichiDiscards(
-      Hand hand, int drawn, boolean drawnRed, long reds, Decisions decisions, RuleWorkspace ws) {
+      Hand hand,
+      int drawn,
+      boolean drawnRed,
+      long reds,
+      Decisions decisions,
+      PublicState state,
+      RuleWorkspace ws) {
     // 1 枚打っても和了に足りない枚数は減らないので、14 枚で 2 枚以上足りなければ、どれを打っても聴牌にならない
     if (ws.analyzer().shanten(hand.shape()) > 0) {
       return;
@@ -373,7 +402,9 @@ public final class Legal {
       int kind = Long.numberOfTrailingZeros(kinds);
       probe.copyFrom(hand.shape());
       probe.remove(kind);
-      if (ws.analyzer().waits(probe) != 0) {
+      long waits = ws.analyzer().waits(probe);
+      if (waits != 0
+          && (state.variant() != Variant.JPML_4P || hasLiveWait(waits, hand, probe))) {
         addDiscards(hand, kind, drawn, drawnRed, reds, Type.RIICHI_DAHAI, decisions);
       }
     }

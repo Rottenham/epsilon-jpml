@@ -24,7 +24,8 @@ import java.util.Objects;
  * 打ち方は変わらず、{@code foldBiasShanten} の既定は 1。
  *
  * @param version 方策のバージョン。反復番号と同じ
- * @param agariOrder 推論時の和了順序クランプのモード
+ * @param agariOrder 推論時の和了順序クランプのモード。CERTIFIED は順位だけで決まる効用のモデルでだけ使える（連盟のモデルは
+ *     点で決まるので、設定の検証で拒む）
  * @param callBias 鳴きの s から引く値（0 以上。s と同じ単位）
  * @param foldBias 打牌の s から引く、危険度（放銃の確率）あたりの値 λ（0 以上。s と同じ単位）
  * @param foldBiasShanten foldBias を掛ける 14 枚の向聴（0〜3。3 は 3 以上）

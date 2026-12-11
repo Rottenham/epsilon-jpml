@@ -108,14 +108,14 @@ public class CollectionPlansTest {
     assertSame(published.devices().get(GPUS.getFirst()).provider(), hip);
   }
 
-  /** 幅 512 は、静的な共有メモリが 64 KB の HIP だけが専用カーネルで実行し、CUDA は eager で計算する。 */
+  /** 幅 512 のカーネルは、共有メモリを動的に確保できるバックエンド（HIP・CUDA の両方）が持つ。 */
   @Test
-  public void largeWidthRunsOnHipKernelsOnly() {
+  public void largeWidthRunsOnKernelsOfBothBackends() {
     var shape = ShapeArm.V4_H512.shape();
     List<KernelProvider> providers =
         List.of(new Fake(Backend.CUDA, true, ""), new Fake(Backend.HIP, true, ""));
     assertTrue(select(FOUR_PLAYER, shape, Precision.BFLOAT16, Backend.HIP, providers).isPresent());
-    assertTrue(select(FOUR_PLAYER, shape, Precision.BFLOAT16, Backend.CUDA, providers).isEmpty());
+    assertTrue(select(FOUR_PLAYER, shape, Precision.BFLOAT16, Backend.CUDA, providers).isPresent());
   }
 
   @Test

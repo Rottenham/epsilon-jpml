@@ -82,6 +82,19 @@ public class RankUtilityTest {
     }
   }
 
+  @Test
+  public void jpmlRefusesThreePlayerTables() {
+    TableState three = new TableState(Variant.TENHOU_3P);
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RankUtility.JPML.finalValues(three, new double[3]));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RankUtility.JPML.finalValues(Variant.TENHOU_3P, new int[3], new double[3]));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RankUtility.JPML.reward(Variant.TENHOU_3P));
+  }
+
   private static void assertReward(
       RankUtility utility, Variant variant, RewardUnit unit, double scale, double... ranks) {
     RankReward reward = utility.reward(variant);

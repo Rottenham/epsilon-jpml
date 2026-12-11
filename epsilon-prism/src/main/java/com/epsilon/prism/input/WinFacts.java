@@ -106,7 +106,7 @@ public final class WinFacts {
     return pao;
   }
 
-  /** 裏ドラの対象になるか（立直しているか）。 */
+  /** 裏ドラの対象になるか（ルールが裏ドラを数え、かつ立直しているか）。 */
   public boolean uraEligible() {
     return uraEligible;
   }
