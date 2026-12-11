@@ -16,8 +16,11 @@ export interface ModelInfo extends ModelKey {
   version: string;
 }
 
-/** 最終順位の報酬を表す単位。TENHOU_PT は天鳳の段位 pt、RANK は順位（平均の順位より何位良いか）。 */
-export const REWARD_UNITS = ["TENHOU_PT", "RANK"] as const;
+/**
+ * 最終順位の報酬を表す単位。TENHOU_PT は天鳳の段位 pt、RANK は順位（平均の順位より何位良いか）、JPML_PT は日本プロ麻雀連盟の
+ * 最終得点 pt（素点 ÷ 1000 ＋ 順位点）。
+ */
+export const REWARD_UNITS = ["TENHOU_PT", "RANK", "JPML_PT"] as const;
 export type RewardUnit = (typeof REWARD_UNITS)[number];
 
 /**

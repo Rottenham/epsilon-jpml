@@ -16,6 +16,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URI;
@@ -177,9 +178,9 @@ public class MainTest {
         run(
             "engine",
             "--set",
-            "engine.dataDir=\"" + directory.resolve("data") + "\"",
+            "engine.dataDir=" + directory.resolve("data"),
             "--set",
-            "engine.models=\"" + broken + "\"");
+            "engine.models=" + broken);
     Assert.assertEquals(ran.exit(), 1, ran.toString());
     List<JsonObject> frames = frames(ran.out());
     Assert.assertEquals(frames.size(), 1, frames.toString());
@@ -190,7 +191,7 @@ public class MainTest {
     Assert.assertEquals(
         frames.getFirst().getAsJsonObject("error").get("code").getAsString(), "invalid_request");
     Assert.assertTrue(frames.getFirst().toString().contains("drop the quotes"), frames.toString());
-    Ran missing = run("engine", "--set", "engine.dataDir=\"" + directory.resolve("data") + "\"");
+    Ran missing = run("engine", "--set", "engine.dataDir=" + directory.resolve("data"));
     Assert.assertEquals(missing.exit(), 2, missing.toString());
   }
 
@@ -202,9 +203,9 @@ public class MainTest {
    */
   @Test(timeOut = 300_000)
   public void theDesktopEngineMapsItsEnvironmentToTheEngineKeys() throws Exception {
-    Path data = directory.resolve("da ta \"q\"");
+    Path data = directory.resolve(unusual("da ta "));
     Path logs = Files.createDirectories(directory.resolve("logs"));
-    Path models = Files.writeString(directory.resolve("models \"x\".json"), RULES);
+    Path models = Files.writeString(directory.resolve(unusual("models ") + ".json"), RULES);
     Child ready =
         child(
             Map.of(
@@ -244,6 +245,11 @@ public class MainTest {
 
   /** 子プロセスの終了コード、標準出力に書かれたフレーム、標準エラー。 */
   record Child(int exit, List<JsonObject> frames, String errors) {}
+
+  /** 空白と引用符を含む名前。Windows のパスには引用符を書けないので、そこでは引用符の代わりに文字を 1 つ置く。 */
+  private static String unusual(String prefix) {
+    return prefix + (File.separatorChar == '\\' ? "x" : "\"x\"");
+  }
 
   /** StdioMain を子プロセスで起動し、標準入力をすぐ閉じる。 */
   private Child child(Map<String, String> environment) throws Exception {

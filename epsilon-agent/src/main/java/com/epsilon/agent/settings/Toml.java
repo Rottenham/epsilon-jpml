@@ -12,7 +12,9 @@ import java.util.stream.Collectors;
  *
  * <p>読めるのは TOML の一部だけ。テーブル {@code [a.b]}、テーブルの配列 {@code [[a.b]]}、ドットでつないだキー、行末の {@code #} の
  * コメントと、値では文字列・整数・小数・真偽値・配列・インラインテーブルを読む。{@code "…"} の文字列では {@code \"}・{@code \\}・
- * {@code \n}・{@code \t} と、u に 16 進 4 桁を続けた形のエスケープを使え、{@code '…'} の文字列はそのまま読む。整数は {@code _} で
+ * {@code \n}・{@code \t} と、u に 16 進 4 桁を続けた形のエスケープを使え、{@code '…'} の文字列はそのまま読む。ただし Windows の絶対パス
+ * （{@code C:\…} か {@code C:/…}）ではバックスラッシュをそのまま読む（{@code \"} と {@code \\} だけがエスケープで、{@code "C:\Users"}
+ * は {@code C:\Users} になる）。整数は {@code _} で
  * 区切ってよく、小数は指数を付けてよい。配列は行をまたいでよく、最後にカンマを置いてよい。同じキーを 2 回書くこと、日時、複数行の文字列、
  * inf と nan、ほかの書き方は、行の番号を添えたエラーになる。
  */
@@ -501,6 +503,7 @@ public final class Toml {
 
     private String basicString() {
       pos++;
+      boolean path = windowsPathAhead();
       StringBuilder out = new StringBuilder();
       while (true) {
         if (atEnd() || peek() == '\n' || peek() == '\r') {
@@ -521,6 +524,10 @@ public final class Toml {
           throw error("unterminated string");
         }
         char escaped = text.charAt(pos++);
+        if (path && escaped != '\\' && escaped != '"') {
+          out.append('\\').append(escaped);
+          continue;
+        }
         switch (escaped) {
           case '"' -> out.append('"');
           case '\\' -> out.append('\\');
@@ -530,6 +537,14 @@ public final class Toml {
           default -> throw error("invalid escape \\" + escaped);
         }
       }
+    }
+
+    /** 引用符の直後が Windows のドライブのパス（{@code C:\…} か {@code C:/…}）か。 */
+    private boolean windowsPathAhead() {
+      return pos + 2 < text.length()
+          && Character.isLetter(text.charAt(pos))
+          && text.charAt(pos + 1) == ':'
+          && (text.charAt(pos + 2) == '\\' || text.charAt(pos + 2) == '/');
     }
 
     private char unicode() {

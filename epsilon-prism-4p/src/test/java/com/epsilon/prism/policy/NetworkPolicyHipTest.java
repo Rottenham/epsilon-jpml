@@ -249,7 +249,13 @@ public class NetworkPolicyHipTest {
     if (HipLibrary.class.getResource("/native/linux-x86_64/libprism_hip.so") != null) {
       throw new SkipException("libprism_hip.so is on the classpath (built with -Pnative-hip)");
     }
-    if (KernelDevices.backend() != Backend.HIP) {
+    Backend runtime;
+    try {
+      runtime = KernelDevices.backend();
+    } catch (IllegalStateException noGpuRuntime) {
+      throw new SkipException("the PyTorch runtime is not ROCm: " + noGpuRuntime.getMessage());
+    }
+    if (runtime != Backend.HIP) {
       throw new SkipException("the PyTorch runtime is not ROCm");
     }
     Path root = Files.createTempDirectory("prism-hip-missing");

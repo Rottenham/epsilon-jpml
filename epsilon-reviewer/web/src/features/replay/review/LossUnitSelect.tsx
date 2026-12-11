@@ -9,6 +9,7 @@ import { useLossUnit } from "./lossUnit.ts";
 const REWARD_NAMES = {
   TENHOU_PT: "replay.lossUnitTenhouPt",
   RANK: "replay.lossUnitRank",
+  JPML_PT: "replay.lossUnitJpmlPt",
 } as const satisfies Record<RewardUnit, MessageKey>;
 
 /**

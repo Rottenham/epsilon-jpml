@@ -5,10 +5,13 @@ import {
   type RewardUnitKey,
 } from "@epsilon-reviewer/protocol/result";
 
-/** 報酬の単位ごとの、損失を出す小数の桁数。天鳳 pt は 0.01 pt まで出す。 */
+/**
+ * 報酬の単位ごとの、損失を出す小数の桁数。天鳳 pt は 0.01 pt まで、連盟 pt は素点の 0.1 pt まで出す。
+ */
 const UNIT_DIGITS: Readonly<Record<RewardUnit, number>> = {
   TENHOU_PT: 2,
   RANK: 3,
+  JPML_PT: 1,
 };
 /** 効用のままの損失（従来の値）を出す小数の桁数。 */
 const UTILITY_DIGITS = 3;

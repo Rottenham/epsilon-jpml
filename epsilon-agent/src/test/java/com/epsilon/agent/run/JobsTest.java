@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import org.testng.SkipException;
 import org.testng.annotations.Test;
 
 /**
@@ -33,6 +34,13 @@ public class JobsTest {
   }
 
   private static final String JOB = "v00002-x1n3";
+
+  /** GPU の要求は /proc からプロセスの起動時刻を読むので、Linux でだけ試す。 */
+  private static void requireProc() {
+    if (!Files.isDirectory(Path.of("/proc"))) {
+      throw new SkipException("/proc is needed for the GPU requests");
+    }
+  }
 
   private static FakeRun.Outcome reference() throws Exception {
     FakeRun world = world("jobs-reference");
@@ -156,6 +164,7 @@ public class JobsTest {
 
   @Test
   public void yieldingTheGpusThreeTimesIsNotAFailure() throws Exception {
+    requireProc();
     FakeRun.Outcome expected = reference();
     FakeRun world = world("jobs-yield");
     Path requests = Files.createTempDirectory("gpu-requests");
@@ -366,6 +375,7 @@ public class JobsTest {
   @Test
   public void aYieldWhileTheRunIsPausedStillYieldsAndThePauseHoldsAfterTheRestart()
       throws Exception {
+    requireProc();
     FakeRun world = world("jobs-pause");
     ControlRequests requests = new ControlRequests(world.run);
     requests.submit(new Request.Pause(null));
@@ -418,6 +428,7 @@ public class JobsTest {
 
   @Test
   public void deadAndReusedPidsDoNotTakeTheGpus() throws Exception {
+    requireProc();
     FakeRun world = world("jobs-dead");
     Path directory = Files.createTempDirectory("gpu-requests");
     GpuRequests gpu = new GpuRequests(directory);

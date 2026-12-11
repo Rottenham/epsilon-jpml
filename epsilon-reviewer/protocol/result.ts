@@ -357,6 +357,7 @@ export function candidateLosses(
 export const REWARD_UNIT_KEYS = {
   TENHOU_PT: "replay.unitTenhouPt",
   RANK: "replay.unitRank",
+  JPML_PT: "replay.unitJpmlPt",
 } as const satisfies Record<RewardUnit, string>;
 export type RewardUnitKey = (typeof REWARD_UNIT_KEYS)[RewardUnit];
 

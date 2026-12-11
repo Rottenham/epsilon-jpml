@@ -488,9 +488,16 @@ public class RunnerTest {
     Instant now = fresh.updated();
     assertFalse(fresh.unclean(now));
     assertTrue(fresh.unclean(now.plus(RunStatus.STALE).plusSeconds(1)));
-    RunStatus reused = withPid(fresh, fresh.pid(), fresh.pidStart() + 1, State.RUNNING);
-    assertTrue(reused.unclean(now));
-    RunStatus finished = withPid(fresh, fresh.pid(), fresh.pidStart() + 1, State.FINISHED);
+    if (fresh.pidStart() != null) {
+      RunStatus reused = withPid(fresh, fresh.pid(), fresh.pidStart() + 1, State.RUNNING);
+      assertTrue(reused.unclean(now));
+    }
+    RunStatus finished =
+        withPid(
+            fresh,
+            fresh.pid(),
+            fresh.pidStart() == null ? null : fresh.pidStart() + 1,
+            State.FINISHED);
     assertFalse(finished.unclean(now.plusSeconds(3600)));
   }
 

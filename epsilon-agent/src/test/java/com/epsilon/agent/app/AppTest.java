@@ -82,7 +82,7 @@ public class AppTest {
   public void argumentsMapToTheComponentsOfTheCommand() {
     Ran train = run("train", "--run", "/r", "--stop-after", "3");
     assertEquals(train.exit(), 0, train.logs().toString());
-    assertEquals(train.out(), "train /r 3");
+    assertEquals(train.out(), "train " + Path.of("/r") + " 3");
     Ran eval =
         run(
             "eval",
@@ -98,7 +98,9 @@ public class AppTest {
             "--set",
             "workers=3");
     assertEquals(eval.exit(), 0, eval.logs().toString());
-    assertEquals(eval.out(), "table=[a, b] mode=SLOW out=/o workers=3 rate=0.5 presets=[]");
+    assertEquals(
+        eval.out(),
+        "table=[a, b] mode=SLOW out=" + Path.of("/o") + " workers=3 rate=0.5 presets=[]");
     Ran preset = run("--preset", "fast", "eval", "run");
     assertEquals(preset.out(), "table=[] mode=FAST out=null workers=2 rate=0.5 presets=[fast]");
     assertEquals(Catalog.argument("stopAfter"), "stop-after");

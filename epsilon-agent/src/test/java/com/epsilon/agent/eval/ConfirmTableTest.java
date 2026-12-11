@@ -9,6 +9,7 @@ import static org.testng.Assert.expectThrows;
 import com.epsilon.agent.settings.Layer;
 import com.epsilon.agent.settings.Settings;
 import com.epsilon.agent.settings.SettingsException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,13 @@ import org.testng.annotations.Test;
  */
 public class ConfirmTableTest {
 
+  /** Linux の /runs/... と同じく、Windows でも絶対パスとして通る相手の書き方。 */
+  private static String checkpoint(String scheme, String... parts) {
+    return scheme
+        + ":"
+        + Path.of("", parts).toAbsolutePath().toString().replace('\\', '/');
+  }
+
   private static final String TEST =
       "{kind = \"TEST\", evenMargin = 0.004, alpha = 0.01, spending = 3.0, checkEvery = 1536,"
           + " promote = true}";
@@ -27,7 +35,7 @@ public class ConfirmTableTest {
       "{kind = \"PRECISION\", error = 0.005, alpha = 0.01, checkEvery = 512}";
   private static final String BOTH = "{kind = \"EVERY_PLACEMENT\", splits = [\"1v3\", \"3v1\"]}";
   private static final String ONE = "{kind = \"EVERY_PLACEMENT\", splits = [\"1v3\"]}";
-  private static final String V760 = "prism:/runs/prism-v2b/snapshots/00760";
+  private static final String V760 = checkpoint("prism", "runs", "prism-v2b", "snapshots", "00760");
 
   /** 卓のキーを全て書いた上書き。 */
   private static List<String> table(
@@ -95,7 +103,10 @@ public class ConfirmTableTest {
     }
     // ルールベースの打ち手とほかの系列のチェックポイントも、系譜の外の打ち手として受ける
     for (String opponent :
-        List.of("heuristic", "major:/models/major/macro614", "nano:/models/nano/ppo17")) {
+        List.of(
+            "heuristic",
+            checkpoint("major", "models", "major", "macro614"),
+            checkpoint("nano", "models", "nano", "ppo17"))) {
       EvaluationSettings other =
           bind(
               champion(),

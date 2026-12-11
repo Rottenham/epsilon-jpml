@@ -15,8 +15,6 @@
   <properties>
     <pytorch.native.version>2.11.0</pytorch.native.version>
     <pytorch.rocm.flavor>rocm7.2</pytorch.rocm.flavor>
-    <pytorch.linux.flavor>cpu</pytorch.linux.flavor>
-    <pytorch.windows.flavor>cpu</pytorch.windows.flavor>
   </properties>
   <dependencies>
     <dependency>

@@ -82,9 +82,11 @@ public class ControlFilesTest {
     assertEquals(ProcessStart.parse("no name"), OptionalLong.empty());
     long pid = ProcessHandle.current().pid();
     OptionalLong start = ProcessStart.of(pid);
-    assertTrue(start.isPresent());
-    assertTrue(ProcessStart.alive(pid, start.getAsLong()));
-    assertFalse(ProcessStart.alive(pid, start.getAsLong() + 1));
+    if (Files.isDirectory(Path.of("/proc"))) {
+      assertTrue(start.isPresent());
+      assertTrue(ProcessStart.alive(pid, start.getAsLong()));
+      assertFalse(ProcessStart.alive(pid, start.getAsLong() + 1));
+    }
   }
 
   @Test

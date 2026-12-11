@@ -18,6 +18,10 @@
     <surefire.excludedGroups>native,rocm,cuda,gpu</surefire.excludedGroups>
     <!-- 時間のかかるテスト（slow の組）は普段は外し、-Pslow-tests を付けたときだけ流す -->
     <surefire.excludedSlow>,slow</surefire.excludedSlow>
+    <!-- テスト JVM が引く libtorch は JNI と同じ系統にする。既定は CPU、cuda/rocm のプロファイルが上書きする。 -->
+    <pytorch.linux.flavor>cpu</pytorch.linux.flavor>
+    <pytorch.windows.flavor>cpu</pytorch.windows.flavor>
+    <pytorch.test.flavor>cpu</pytorch.test.flavor>
     <testng.version>7.11.0</testng.version>
     <djl.version>0.40.9-rocm-SNAPSHOT</djl.version>
   </properties>
@@ -102,11 +106,36 @@
         <version>3.2.5</version>
         <configuration>
           <excludedGroups>${surefire.excludedGroups}${surefire.excludedSlow}</excludedGroups>
+          <systemPropertyVariables>
+            <PYTORCH_FLAVOR>${pytorch.test.flavor}</PYTORCH_FLAVOR>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
     </plugins>
   </build>
   <profiles>
+    <profile>
+      <id>windows-test-flavor</id>
+      <activation>
+        <os>
+          <family>windows</family>
+        </os>
+      </activation>
+      <properties>
+        <pytorch.test.flavor>${pytorch.windows.flavor}</pytorch.test.flavor>
+      </properties>
+    </profile>
+    <profile>
+      <id>unix-test-flavor</id>
+      <activation>
+        <os>
+          <family>unix</family>
+        </os>
+      </activation>
+      <properties>
+        <pytorch.test.flavor>${pytorch.linux.flavor}</pytorch.test.flavor>
+      </properties>
+    </profile>
     <profile>
       <id>native-tests</id>
       <properties>

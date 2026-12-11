@@ -180,6 +180,9 @@ public record TableSpec(
   }
 
   private static boolean absolute(String path) {
+    if (path.startsWith("/")) {
+      return true;
+    }
     try {
       return Path.of(path).isAbsolute();
     } catch (InvalidPathException invalid) {

@@ -57,6 +57,12 @@ import org.testng.annotations.Test;
 public class CampaignCommandsTest {
 
   private static final Path R = Path.of("/r");
+  private static final String NET_START = absolute("nets", "start");
+  private static final String NET_GRP = absolute("nets", "grp");
+
+  private static String absolute(String... parts) {
+    return Path.of("", parts).toAbsolutePath().toString().replace('\\', '/');
+  }
 
   /** 1 回の呼び出しの終了コード、結果の出力、ログの行。 */
   record Ran(int exit, String out, List<String> logs) {
@@ -110,8 +116,12 @@ public class CampaignCommandsTest {
         bind(
             "[run]\n"
                 + "seed = 5\n"
-                + "start = \"/nets/start\"\n"
-                + "grp = \"/nets/grp\"\n"
+                + "start = \""
+                + NET_START
+                + "\"\n"
+                + "grp = \""
+                + NET_GRP
+                + "\"\n"
                 + "[schedule]\n"
                 + "macros = 20\n"
                 + "games = 1024\n"
@@ -125,7 +135,7 @@ public class CampaignCommandsTest {
     Assert.assertEquals(
         written.run(),
         new ClassicSettings.Run(
-            Variant.TENHOU_4P, 5, Path.of("/nets/start"), Path.of("/nets/grp")));
+            Variant.TENHOU_4P, 5, Path.of(NET_START), Path.of(NET_GRP)));
     Assert.assertEquals(written.schedule(), new ClassicSettings.Schedule(20, 1024));
     Assert.assertEquals(written.learner().networkDevices().size(), 2);
     Assert.assertEquals(written.selfPlay(), new ClassicSettings.SelfPlay(1.0, 32));
