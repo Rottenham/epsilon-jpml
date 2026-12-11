@@ -125,6 +125,30 @@ public class RoundOutcomeTest {
         RoundFixtures.settle(start, outcome), new int[] {-32_000, 32_000, 0, 0});
   }
 
+  /** 頭ハネは渡した順に依らず、放銃者から手番が最も近い和了者を残す。放銃者 2 なら席 3 が席 1 より先。 */
+  @Test
+  public void jpmlKeepsTheHeadBumpWinnerWhateverTheOrder() {
+    for (boolean nearestFirst : new boolean[] {false, true}) {
+      RoundOutcome outcome = new RoundOutcome(Variant.JPML_4P);
+      outcome.setRon(nearestFirst ? 8_000 : 2_000, nearestFirst ? 3 : 1, 2, NO_SEAT, 0);
+      outcome.addRonWinner(nearestFirst ? 2_000 : 8_000, nearestFirst ? 1 : 3, NO_SEAT);
+      Assert.assertEquals(outcome.winnerCount(), 1);
+      Assert.assertEquals(outcome.winner(0), 3);
+      Assert.assertEquals(outcome.base(0), 8_000);
+    }
+  }
+
+  /** ダブロンのあるルールでは、放銃者 2 への席 1 と席 3 のロンは 2 人とも精算し、席 3 が先に並ぶ。 */
+  @Test
+  public void tenhouKeepsBothRonWinnersInTurnOrder() {
+    RoundOutcome outcome = new RoundOutcome(Variant.TENHOU_4P);
+    outcome.setRon(2_000, 1, 2, NO_SEAT, 0);
+    outcome.addRonWinner(8_000, 3, NO_SEAT);
+    Assert.assertEquals(outcome.winnerCount(), 2);
+    Assert.assertEquals(outcome.winner(0), 3);
+    Assert.assertEquals(outcome.winner(1), 1);
+  }
+
   @Test
   public void drawsCarryTheirMasks() {
     RoundOutcome outcome = new RoundOutcome(Variant.TENHOU_4P);

@@ -86,7 +86,7 @@ public final class RoundOutcome {
 
   /**
    * ロンの和了者を足す。和了者は、足した順に関係なく放銃者から手番が近い順に並ぶ。三家和のあるルールでは、和了者は 2 人まで。
-   * ダブロンの無いルール（頭ハネ）では、2 人目以降を渡しても捨てて 1 人だけを精算する。
+   * ダブロンの無いルール（頭ハネ）では、渡した順に関係なく放銃者から手番が最も近い 1 人だけを精算する。
    *
    * @param base 複合役満を含む和了全体の基本点（{@link BaseClass} の値）
    * @param winner 和了者
@@ -108,6 +108,7 @@ public final class RoundOutcome {
       }
     }
     if (!variant.has(RuleFlag.MULTIPLE_RON)) {
+      if (turnsFromLoser(winner) < turnsFromLoser(winners[0])) put(0, base, winner, pao);
       return;
     }
     if (winnerCount == winners.length) {

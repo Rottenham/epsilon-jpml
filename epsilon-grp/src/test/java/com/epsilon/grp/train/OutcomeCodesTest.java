@@ -154,19 +154,25 @@ public class OutcomeCodesTest {
       }
       Assert.assertTrue(checked > (variant.has(com.epsilon.mahjong.rules.RuleFlag.MULTIPLE_RON) ? 50_000 : 20_000), variant + " " + checked);
 
-      for (RoundOutcome unexplained :
-          List.of(
-              outcome(variant, o -> o.setTsumo(BaseClass.YAKUMAN.base(), 1, 0, 0)),
-              outcome(variant, o -> o.setRon(BaseClass.YAKUMAN.base(), 1, 2, 0, 0)),
-              outcome(
-                  variant,
-                  o -> {
-                    o.setRon(BaseClass.MANGAN.base(), 1, 0, RoundOutcome.NO_SEAT, 0);
-                    o.addRonWinner(BaseClass.YAKUMAN.base(), 2, 1);
-                  }),
-              outcome(variant, o -> o.setExhaustive(0, 0b10, 0)),
-              outcome(variant, o -> o.setExhaustive(0b1, 0b1, 0)),
-              outcome(variant, o -> o.setExhaustive(0b1, 0, 0b11)))) {
+      List<RoundOutcome> unexplainedOutcomes =
+          new java.util.ArrayList<>(
+              List.of(
+                  outcome(variant, o -> o.setTsumo(BaseClass.YAKUMAN.base(), 1, 0, 0)),
+                  outcome(variant, o -> o.setRon(BaseClass.YAKUMAN.base(), 1, 2, 0, 0)),
+                  outcome(variant, o -> o.setExhaustive(0, 0b10, 0)),
+                  outcome(variant, o -> o.setExhaustive(0b1, 0b1, 0)),
+                  outcome(variant, o -> o.setExhaustive(0b1, 0, 0b11))));
+      // 頭ハネのルールでは 2 人目のロンが捨てられ、ただの満貫のロンとして表せる。
+      if (variant.has(com.epsilon.mahjong.rules.RuleFlag.MULTIPLE_RON)) {
+        unexplainedOutcomes.add(
+            outcome(
+                variant,
+                o -> {
+                  o.setRon(BaseClass.MANGAN.base(), 1, 0, RoundOutcome.NO_SEAT, 0);
+                  o.addRonWinner(BaseClass.YAKUMAN.base(), 2, 1);
+                }));
+      }
+      for (RoundOutcome unexplained : unexplainedOutcomes) {
         long code = HandResult.raw(unexplained, 0);
         Assert.assertTrue(
             HandResult.valid(code, new RoundOutcome(variant)), unexplained.toString());

@@ -12,6 +12,7 @@ import com.epsilon.mahjong.engine.RuleWorkspace;
 import com.epsilon.mahjong.engine.SeatView;
 import com.epsilon.mahjong.rules.EndKind;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.ScoreMath;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -376,8 +377,10 @@ public final class LedgerTracker {
     SeatView view = full.seat(drawer);
     boolean riichi = view.riichi(drawer) != RiichiState.NONE;
     int dealer = view.dealer(), honba = view.honba(), sticks = view.kyotaku();
-    // 栄和の表を作る席: ツモった席が受け取り先なら（自分の放銃）全ての他家。ツモった席が立直でも（ほかの席への放銃）全ての他家。ほかは受け取り先の席だけ
-    boolean everyone = (seats & (1 << drawer)) != 0 || riichi;
+    // 栄和の表を作る席: ツモった席が受け取り先なら（自分の放銃）全ての他家。ツモった席が立直でも（ほかの席への放銃）全ての他家。頭ハネの
+    // ルールでも（手番の近い席が栄和を奪う）全ての他家。ほかは受け取り先の席だけ
+    boolean everyone =
+        (seats & (1 << drawer)) != 0 || riichi || !variant.has(RuleFlag.MULTIPLE_RON);
     SeatTable[] seen = work.seen;
     for (int seat = 0; seat < count; seat++)
       seen[seat] =
@@ -418,18 +421,11 @@ public final class LedgerTracker {
         if (ron != 0) {
           for (long bits = ron; bits != 0; bits &= bits - 1) {
             int tile = Long.numberOfTrailingZeros(bits);
-            if (ronTable != null) {
-              values[tile] = ronStake(ronTable, seen, count, tile, drawer, ~(1 << drawer), seat);
-              continue;
-            }
-            double loss = 0;
-            for (int other = 0; other < count; other++)
-              if (other != drawer && (seen[other].ron() & (1L << tile)) != 0)
-                loss +=
-                    thousands(
-                        ronPayment(variant, seen[other].ronBase()[tile], other, dealer, honba),
-                        pointClip);
-            values[tile] = -loss;
+            int winners = ronWinners(variant, seen, count, tile, drawer, ~(1 << drawer));
+            values[tile] =
+                ronTable != null
+                    ? ronStake(ronTable, seen, tile, drawer, winners, seat)
+                    : -ronPayments(variant, seen, tile, winners, dealer, honba, pointClip);
           }
           add(
               row,
@@ -459,8 +455,12 @@ public final class LedgerTracker {
         if (gain != 0) {
           for (long bits = gain; bits != 0; bits &= bits - 1) {
             int tile = Long.numberOfTrailingZeros(bits);
+            if (ronWinners(variant, seen, count, tile, drawer, 1 << seat) == 0) {
+              gain &= ~(1L << tile);
+              continue;
+            }
             if (ronTable != null) {
-              values[tile] = ronStake(ronTable, seen, count, tile, drawer, 1 << seat, seat);
+              values[tile] = ronStake(ronTable, seen, tile, drawer, 1 << seat, seat);
               continue;
             }
             int gained =
@@ -481,19 +481,16 @@ public final class LedgerTracker {
           if (ron != 0) {
             for (long bits = ron; bits != 0; bits &= bits - 1) {
               int tile = Long.numberOfTrailingZeros(bits);
-              if (ronTable != null) {
-                values[tile] =
-                    ronStake(ronTable, seen, count, tile, drawer, ~(1 << drawer | 1 << seat), seat);
+              int winners =
+                  ronWinners(variant, seen, count, tile, drawer, ~(1 << drawer | 1 << seat));
+              if (winners == 0) {
+                ron &= ~(1L << tile);
                 continue;
               }
-              double paid = 0;
-              for (int other = 0; other < count; other++)
-                if (other != drawer && other != seat && (seen[other].ron() & (1L << tile)) != 0)
-                  paid +=
-                      thousands(
-                          ronPayment(variant, seen[other].ronBase()[tile], other, dealer, honba),
-                          pointClip);
-              values[tile] = paid;
+              values[tile] =
+                  ronTable != null
+                      ? ronStake(ronTable, seen, tile, drawer, winners, seat)
+                      : ronPayments(variant, seen, tile, winners, dealer, honba, pointClip);
             }
             add(row, OPP_FORCED_TO_OTHER, centred(ron, values, drawn, pool, total));
           }
@@ -511,22 +508,49 @@ public final class LedgerTracker {
   }
 
   /**
-   * {@code drawer} が種類 {@code tile} を打ち、{@code candidates} の席のうち栄和できる全員が栄和したときの、席 {@code seat} の値を
-   * Φ の単位で返す。
+   * {@code drawer} が種類 {@code tile} を打ったとき、{@code candidates} の席のうち栄和する席のマスクを返す。ダブロンのあるルールでは
+   * 栄和できる全員。無いルール（頭ハネ）では、栄和できる全ての席のうち {@code drawer} から手番が最も近い 1 人（候補でなければ 0）。
    */
+  static int ronWinners(
+      Variant variant, SeatTable[] seen, int count, int tile, int drawer, int candidates) {
+    boolean multiple = variant.has(RuleFlag.MULTIPLE_RON);
+    int winners = 0;
+    for (int turn = 1; turn < count; turn++) {
+      int other = (drawer + turn) % count;
+      if (seen[other] == null || (seen[other].ron() & (1L << tile)) == 0) continue;
+      if (!multiple) return candidates & (1 << other);
+      winners |= 1 << other;
+    }
+    return winners & candidates;
+  }
+
+  /** {@code drawer} が種類 {@code tile} を打ち、{@code winners} の席が栄和したときの、席 {@code seat} の値を Φ の単位で返す。 */
   private static double ronStake(
-      PhiStakes.Table stake,
-      SeatTable[] seen,
-      int count,
-      int tile,
-      int drawer,
-      int candidates,
-      int seat) {
+      PhiStakes.Table stake, SeatTable[] seen, int tile, int drawer, int winners, int seat) {
     stake.clearWinners();
-    for (int other = 0; other < count; other++)
-      if ((candidates & (1 << other)) != 0 && (seen[other].ron() & (1L << tile)) != 0)
-        stake.winner(other, seen[other].ronBase()[tile]);
+    for (int bits = winners; bits != 0; bits &= bits - 1) {
+      int other = Integer.numberOfTrailingZeros(bits);
+      stake.winner(other, seen[other].ronBase()[tile]);
+    }
     return stake.ron(seat, drawer);
+  }
+
+  /** {@code winners} の席が種類 {@code tile} で栄和したときの、放銃者の払いの合計（千点）。 */
+  private static double ronPayments(
+      Variant variant,
+      SeatTable[] seen,
+      int tile,
+      int winners,
+      int dealer,
+      int honba,
+      double pointClip) {
+    double paid = 0;
+    for (int bits = winners; bits != 0; bits &= bits - 1) {
+      int other = Integer.numberOfTrailingZeros(bits);
+      paid +=
+          thousands(ronPayment(variant, seen[other].ronBase()[tile], other, dealer, honba), pointClip);
+    }
+    return paid;
   }
 
   /**
