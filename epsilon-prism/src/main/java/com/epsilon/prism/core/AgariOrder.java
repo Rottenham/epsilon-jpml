@@ -14,6 +14,7 @@ import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.tile.TileSet;
 import com.epsilon.mahjong.tile.Tiles;
+import com.epsilon.prism.input.InputFormat;
 import com.epsilon.prism.input.WinFacts;
 import com.epsilon.prism.luck.UraDistribution;
 import java.util.Arrays;
@@ -118,12 +119,16 @@ public final class AgariOrder {
   private boolean lastTsumo;
 
   /**
-   * ルールを指定して作業領域を作る。
+   * ルールを指定して作業領域を作る。順序は順位だけで決まる効用でしか証明できないので、点で決まる効用のルール（連盟）では
+   * IllegalArgumentException を投げる。
    *
    * @param variant ルール
    */
   public AgariOrder(Variant variant) {
     this.variant = Objects.requireNonNull(variant, "variant");
+    if (!InputFormat.of(variant).utility().rankOnly())
+      throw new IllegalArgumentException(
+          "The certified agari order needs a rank-only utility, and " + variant + " scores points");
     tileSet = variant.tiles();
     validKinds = tileSet.kinds();
     seats = variant.seats();

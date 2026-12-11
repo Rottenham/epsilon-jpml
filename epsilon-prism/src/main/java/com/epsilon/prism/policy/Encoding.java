@@ -294,8 +294,9 @@ final class Encoding {
    *
    * @param output 合法手の s を、バッチの順、バッチの中では手の順に詰めてつないだもの（位置 0 から読む。専用カーネルの出力と同じ並び）
    * @param settings p0 の係数
+   * @param params 評価だけの偏り（{@link PolicyParams#callBias}・{@link PolicyParams#foldBias}）を読む係数
    */
-  void answer(FloatBuffer output, PriorSettings settings) {
+  void answer(FloatBuffer output, PriorSettings settings, PolicyParams params) {
     int offset = 0;
     for (Chunk target : chunks) {
       BatchPlan plan = target.batch().plan();
@@ -308,12 +309,12 @@ final class Encoding {
         }
         float[] scores = new float[actions];
         output.get(offset + plan.firstAction(row), scores);
-        if (agariOrder != null) {
-          Observation observation = observations[planned[target.first() + row]];
-          if (observation.wins() > 0) {
-            agariOrder.clamp(observation, scores);
-          }
+        Observation observation = observations[planned[target.first() + row]];
+        if (agariOrder != null && observation.wins() > 0) {
+          agariOrder.clamp(observation, scores);
         }
+        GreedyAnswer.biasCalls(request.legal(), scores, params.callBias());
+        FoldBias.apply(observation, request.legal(), scores, params.foldBias(), params.foldBiasShanten());
         GreedyAnswer.write(
             request,
             scores,

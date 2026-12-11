@@ -18,14 +18,37 @@ import java.util.Objects;
  * p0 で決める。{@link GreedyAnswer}）。推論で証明できる和了の順序クランプを掛けるかもここで記録する（欠けていれば {@link
  * AgariOrder.Mode#LEGACY}、未知のモードは例外）。
  *
+ * <p>{@code callBias} は評価だけのための係数で、学習は書かない。打つときに鳴き（チー・ポン・大明槓）の s から引き（{@link
+ * GreedyAnswer#biasCalls}）、同じ重みで鳴きを控えた打ち手を作る。欠けていれば 0 で、打ち方は変わらない。{@code foldBias} も評価だけの
+ * 係数で、他家の立直を受けた {@code foldBiasShanten} 向聴の手で、打牌の s から λ × 危険度を引く（{@link FoldBias}）。欠けていれば 0 で
+ * 打ち方は変わらず、{@code foldBiasShanten} の既定は 1。
+ *
  * @param version 方策のバージョン。反復番号と同じ
  * @param agariOrder 推論時の和了順序クランプのモード
+ * @param callBias 鳴きの s から引く値（0 以上。s と同じ単位）
+ * @param foldBias 打牌の s から引く、危険度（放銃の確率）あたりの値 λ（0 以上。s と同じ単位）
+ * @param foldBiasShanten foldBias を掛ける 14 枚の向聴（0〜3。3 は 3 以上）
  */
-public record PolicyParams(int version, AgariOrder.Mode agariOrder) {
+public record PolicyParams(
+    int version, AgariOrder.Mode agariOrder, float callBias, float foldBias, int foldBiasShanten) {
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   public PolicyParams {
     Objects.requireNonNull(agariOrder, "agariOrder");
+    if (!(callBias >= 0 && Float.isFinite(callBias))) {
+      throw new IllegalArgumentException("callBias must be finite and at least 0: " + callBias);
+    }
+    if (!(foldBias >= 0 && Float.isFinite(foldBias)) || foldBiasShanten < 0 || foldBiasShanten > 3) {
+      throw new IllegalArgumentException("Invalid foldBias " + foldBias + " at shanten " + foldBiasShanten);
+    }
+  }
+
+  public PolicyParams(int version, AgariOrder.Mode agariOrder, float callBias) {
+    this(version, agariOrder, callBias, 0, 1);
+  }
+
+  public PolicyParams(int version, AgariOrder.Mode agariOrder) {
+    this(version, agariOrder, 0);
   }
 
   public PolicyParams(int version) {
@@ -40,7 +63,10 @@ public record PolicyParams(int version, AgariOrder.Mode agariOrder) {
     return new PolicyParams(version, agariOrder);
   }
 
-  /** policy.json を読む。{@code agariOrder} が欠けていれば {@link AgariOrder.Mode#LEGACY}、未知の値は例外。 */
+  /**
+   * policy.json を読む。{@code agariOrder} が欠けていれば {@link AgariOrder.Mode#LEGACY}、未知の値は例外。{@code callBias} が欠けていれば
+   * 0。{@code foldBias} が欠けていれば 0、{@code foldBiasShanten} が欠けていれば 1。
+   */
   public static PolicyParams read(Path file) throws IOException {
     JsonElement root;
     try {
@@ -81,15 +107,45 @@ public record PolicyParams(int version, AgariOrder.Mode agariOrder) {
         throw new IOException("Unknown agariOrder mode " + name + " in " + file, unknown);
       }
     }
-    return new PolicyParams(version, mode);
+    float callBias = number(object, "callBias", 0, file);
+    float foldBias = number(object, "foldBias", 0, file);
+    float foldBiasShanten = number(object, "foldBiasShanten", 1, file);
+    if (!(callBias >= 0 && Float.isFinite(callBias))
+        || !(foldBias >= 0 && Float.isFinite(foldBias))
+        || foldBiasShanten != (int) foldBiasShanten
+        || foldBiasShanten < 0
+        || foldBiasShanten > 3) {
+      throw new IOException("Invalid callBias, foldBias or foldBiasShanten in " + file);
+    }
+    return new PolicyParams(version, mode, callBias, foldBias, (int) foldBiasShanten);
   }
 
-  /** policy.json を書く。{@link AgariOrder.Mode#LEGACY} では従来と同じ形式（version のみ）で書く。 */
+  /** 数の項目を読む。欠けていれば {@code absent}、数でなければ例外。 */
+  private static float number(JsonObject object, String name, float absent, Path file)
+      throws IOException {
+    JsonElement element = object.get(name);
+    if (element == null) {
+      return absent;
+    }
+    if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+      throw new IOException("Invalid " + name + " in " + file);
+    }
+    return element.getAsFloat();
+  }
+
+  /** policy.json を書く。{@link AgariOrder.Mode#LEGACY} で callBias と foldBias が 0 なら従来と同じ形式（version のみ）で書く。 */
   public void write(Path file) throws IOException {
     JsonObject object = new JsonObject();
     object.add("version", new JsonPrimitive(version));
     if (agariOrder != AgariOrder.Mode.LEGACY) {
       object.add("agariOrder", new JsonPrimitive(agariOrder.name()));
+    }
+    if (callBias != 0) {
+      object.add("callBias", new JsonPrimitive(callBias));
+    }
+    if (foldBias != 0) {
+      object.add("foldBias", new JsonPrimitive(foldBias));
+      object.add("foldBiasShanten", new JsonPrimitive(foldBiasShanten));
     }
     Files.writeString(file, GSON.toJson(object));
   }

@@ -15,6 +15,8 @@ public sealed interface PrismCommand extends Command<PrismSettings>
         Yardstick,
         DuelSigma,
         HoldoutLoss,
+        ReadingProbeCommand,
+        DangerScoreCommand,
         SplitDuel,
         GrpCalibration,
         FitCohorts,

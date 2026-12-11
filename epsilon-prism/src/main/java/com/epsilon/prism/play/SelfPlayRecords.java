@@ -12,6 +12,7 @@ import com.epsilon.agent.policy.Policy;
 import com.epsilon.mahjong.engine.DrawOrder;
 import com.epsilon.mahjong.engine.FullView;
 import com.epsilon.mahjong.engine.RoundEnd;
+import com.epsilon.mahjong.io.mjai.MjaiCodec;
 import com.epsilon.mahjong.io.tenhou.TenhouXml;
 import com.epsilon.mahjong.record.GameRecorder;
 import com.epsilon.mahjong.record.RecordedGame;
@@ -35,7 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * 自己対局の半荘を天鳳の牌譜の XML（gzip）に書く。ルールは四人打ちと三人打ちのどちらでもよい。1 半荘を 1 ファイルにする。classic の
+ * 自己対局の半荘を天鳳の牌譜の XML（gzip。連盟ルールは天鳳の牌譜に書けないので mjai の牌譜）に書く。1 半荘を 1 ファイルにする。classic の
  * モデルを牌譜から学習するときの材料になる。
  * 卓のコアで打ち、学習の行は作らない。手は各席の σ から引く。ネットワークの方策の σ は one-hot なので、ネットワークの席は貪欲に打つ。
  *
@@ -47,6 +48,9 @@ public final class SelfPlayRecords {
 
   /** 書いたファイルの名前の末尾。 */
   public static final String SUFFIX = ".xml.gz";
+
+  /** 天鳳の牌譜に書けないルール（連盟ルール）の半荘を mjai の牌譜（gzip）に書くときのファイル名の末尾。 */
+  public static final String MJAI_SUFFIX = ".mjson.gz";
 
   /**
    * 書いた結果。
@@ -227,7 +231,11 @@ public final class SelfPlayRecords {
         RecordedGame game =
             recorder.gameEnded(
                 last, new RecordedGame.Meta(id, RecordedGame.Source.TENHOU, Arrays.asList(names)));
-        save(out.resolve(id + SUFFIX), TenhouXml.write(game));
+        if (variant == Variant.JPML_4P) {
+          save(out.resolve(id + MJAI_SUFFIX), MjaiCodec.write(game));
+        } else {
+          save(out.resolve(id + SUFFIX), TenhouXml.write(game));
+        }
         written.incrementAndGet();
       } catch (IOException thrown) {
         failure.compareAndSet(null, new UncheckedIOException(thrown));

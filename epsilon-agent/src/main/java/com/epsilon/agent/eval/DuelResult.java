@@ -64,6 +64,7 @@ public record DuelResult(
    * @param yaku 和了のうち、その役を含む和了の割合（{@link PlayStats#yakuShares}。役を数える前の jar が書いた結果には無い）
    * @param phases 和了の巡目の段階ごとの和了率・平均の翻と点（{@link PlayStats#phases}。yaku と同じく古い結果には無い）
    * @param style 安い・高い和了の割合、高い手への放銃率、流局の聴牌率（{@link PlayStats#style}。古い結果には無い）
+   * @param openYaku 鳴いた手の和了のうち、その役を含む和了の割合（{@link PlayStats#openYakuShares}。古い結果には無い）
    */
   public record SlotValue(
       String label,
@@ -77,13 +78,16 @@ public record DuelResult(
       @Key(doc = "和了の巡目の段階ごとの和了率・平均の翻と点", presence = Presence.ABSENT)
           Map<String, Double> phases,
       @Key(doc = "安い・高い和了の割合、高い手への放銃率、流局の聴牌率", presence = Presence.ABSENT)
-          Map<String, Double> style) {
+          Map<String, Double> style,
+      @Key(doc = "鳴いた手の和了のうち、その役を含む和了の割合", presence = Presence.ABSENT)
+          Map<String, Double> openYaku) {
 
     public SlotValue {
       shares = List.copyOf(shares);
       yaku = ordered(yaku);
       phases = ordered(phases);
       style = ordered(style);
+      openYaku = ordered(openYaku);
     }
 
     private static Map<String, Double> ordered(Map<String, Double> values) {
@@ -98,7 +102,7 @@ public record DuelResult(
         double meanUtility,
         double utilityError,
         List<Double> shares) {
-      this(label, meanRank, rankError, meanUtility, utilityError, shares, null, null, null);
+      this(label, meanRank, rankError, meanUtility, utilityError, shares, null, null, null, null);
     }
   }
 

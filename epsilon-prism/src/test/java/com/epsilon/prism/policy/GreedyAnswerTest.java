@@ -4,11 +4,21 @@ import static com.epsilon.mahjong.rules.Variant.TENHOU_4P;
 
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.observe.ObservationBatch;
+import com.epsilon.mahjong.action.Action;
+import com.epsilon.mahjong.action.Action.TileSelection;
+import com.epsilon.mahjong.action.Action.Type;
 import com.epsilon.prism.TableWalk;
+import com.epsilon.prism.core.AgariOrder;
+import com.epsilon.prism.core.Greedy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
-/** ネットワークの方策の答え（{@link GreedyAnswer}）: s が NaN の手が先頭にあっても、σ は NaN でない手の貪欲の one-hot になる。 */
+/**
+ * ネットワークの方策の答え（{@link GreedyAnswer}）: s が NaN の手が先頭にあっても、σ は NaN でない手の貪欲の one-hot になる。鳴きの係数
+ * （{@link PolicyParams#callBias}）は、欠けていれば 0 で s を変えず、大きければ鳴きより見送りを選ばせる。
+ */
 public class GreedyAnswerTest {
 
   @Test
@@ -40,6 +50,45 @@ public class GreedyAnswerTest {
     sigma = new float[n];
     sigma[1] = 1f;
     Assert.assertEquals(untied.sigma, sigma);
+  }
+
+  /** 見送り・ポン・チー・大明槓・暗槓・ロンの合法手。 */
+  private static final int[] CALL_CHOICE = {
+    Action.code(Type.PASS),
+    Action.code(Type.PON, 0, TileSelection.NON_AKA),
+    Action.chi(0, 0, false),
+    Action.code(Type.DAIMINKAN, 0, TileSelection.NOT_APPLICABLE),
+    Action.code(Type.ANKAN, 1, TileSelection.NOT_APPLICABLE),
+    Action.code(Type.RON_AGARI)
+  };
+
+  @Test
+  public void anAbsentCallBiasLeavesTheScoresAsTheyAre() throws Exception {
+    Path file = Files.createTempFile("policy", ".json");
+    Files.writeString(file, "{\"version\": 137}");
+    PolicyParams params = PolicyParams.read(file);
+    Assert.assertEquals(params.callBias(), 0f);
+    float[] scores = {0.1f, 0.3f, 0.2f, -0.4f, 0.05f, -1f};
+    float[] biased = scores.clone();
+    GreedyAnswer.biasCalls(CALL_CHOICE, biased, params.callBias());
+    Assert.assertEquals(biased, scores);
+    params.write(file);
+    Assert.assertEquals(Files.readString(file).replaceAll("\\s", ""), "{\"version\":137}");
+    Files.delete(file);
+  }
+
+  @Test
+  public void aLargeCallBiasMakesPassBeatTheCalls() throws Exception {
+    Path file = Files.createTempFile("policy", ".json");
+    new PolicyParams(137, AgariOrder.Mode.LEGACY, 10f).write(file);
+    PolicyParams params = PolicyParams.read(file);
+    Files.delete(file);
+    Assert.assertEquals(params.callBias(), 10f);
+    float[] scores = {0.1f, 0.3f, 0.2f, 0.25f, 0.05f, -1f};
+    Assert.assertEquals(Greedy.argmax(scores, null, scores.length), 1);
+    GreedyAnswer.biasCalls(CALL_CHOICE, scores, params.callBias());
+    Assert.assertEquals(Greedy.argmax(scores, null, scores.length), 0);
+    Assert.assertEquals(scores, new float[] {0.1f, 0.3f - 10, 0.2f - 10, 0.25f - 10, 0.05f, -1f});
   }
 
   /** エンジンで打った判断から、合法手が {@code actions} 個以上ある最初の判断の、retain でない要求を作る。 */

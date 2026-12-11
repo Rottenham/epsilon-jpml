@@ -96,7 +96,7 @@ public final class ServedGoldenPolicy implements PolicyService {
             scores.put(score(bytes, action));
         }
       }
-      encoding.answer(scores, prior);
+      encoding.answer(scores, prior, PolicyParams.of(1));
       RowTokens own = oneRow.get();
       long captured = 0;
       long written = 0;

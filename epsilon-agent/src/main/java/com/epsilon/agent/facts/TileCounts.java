@@ -4,6 +4,7 @@ import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.observe.ObservationSchema.EventKind;
 import com.epsilon.agent.observe.codec.AkaMask;
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.tile.TileSet;
 import com.epsilon.mahjong.tile.Tiles;
@@ -22,6 +23,9 @@ public final class TileCounts {
 
   private final Variant variant;
   private final TileSet set;
+
+  /** 計分で数える赤の 5 の種類。赤を数えないルール（連盟）では空。手や河の赤は、数えないルールでも実際の牌のまま読む。 */
+  private final long redKinds;
   private final Observation.EventRecord record = new Observation.EventRecord();
   private final int[] hand = new int[Tiles.KINDS];
   private final int[] visible = new int[Tiles.KINDS];
@@ -37,6 +41,7 @@ public final class TileCounts {
   public TileCounts(Variant variant) {
     this.variant = variant;
     set = variant.tiles();
+    redKinds = variant.has(RuleFlag.AKA_DORA) ? set.redKinds() : 0;
   }
 
   /**
@@ -170,6 +175,11 @@ public final class TileCounts {
   /** 指定した種類が、ドラ表示牌として出ている枚数。 */
   public int indicators(int kind) {
     return indicators[kind];
+  }
+
+  /** 計分で数える赤の 5 の種類。赤を数えないルール（連盟）では空。 */
+  public long redKinds() {
+    return redKinds;
   }
 
   /** 自分の純手牌にある赤の 5 の種類。 */

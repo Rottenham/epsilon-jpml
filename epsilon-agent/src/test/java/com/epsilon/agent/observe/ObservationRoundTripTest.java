@@ -32,8 +32,8 @@ import org.testng.annotations.Test;
  * 観測の記録（{@link Observation}）を書いて読み戻すテスト。ランダムに打つ自己対局で、判断の時点ごとに、判断する全ての席の観測を
  * 書く。読んだ値は、席から見た局面、席ごとの判断、エンジンがルールから求める値（鳴いた後の打牌、和了したときの精算の見込み）と
  * 一致する。観測の {@code long} の列を別のバッチの別の位置へ写して読んでも、同じ値になる。観測に書かずに求める値（場風・初巡・
- * 鳴きの有無・第一打の前か・ツモ牌・同値な打牌・遷移の数・槓ドラの表示の位置・抜いた北の数）も、局面と照らし合わせる。四人打ちと
- * 三人打ちの両方で回す。
+ * 鳴きの有無・第一打の前か・ツモ牌・同値な打牌・遷移の数・槓ドラの表示の位置・抜いた北の数）も、局面と照らし合わせる。天鳳の四人打ち・
+ * 三人打ちと、連盟の四人打ちで回す。
  */
 public class ObservationRoundTripTest {
 
@@ -77,7 +77,7 @@ public class ObservationRoundTripTest {
 
   @DataProvider
   public static Object[][] variants() {
-    return new Object[][] {{Variant.TENHOU_4P}, {Variant.TENHOU_3P}};
+    return new Object[][] {{Variant.TENHOU_4P}, {Variant.TENHOU_3P}, {Variant.JPML_4P}};
   }
 
   @Test(timeOut = 900_000)
@@ -100,7 +100,7 @@ public class ObservationRoundTripTest {
     assertTrue(callDiscards > 0, "no call discard");
     assertTrue(wins > 0, "no immediate win");
     assertTrue(kakans > 0, "no kakan");
-    assertTrue(kanDoras > 0, "no kan dora");
+    assertEquals(kanDoras > 0, variant.has(RuleFlag.KAN_DORA), kanDoras + " kan dora reads");
     assertEquals(nukis > 0, variant.has(RuleFlag.NUKI), nukis + " nuki reads");
   }
 
@@ -161,7 +161,7 @@ public class ObservationRoundTripTest {
     legal(r, view, boundary, slot);
   }
 
-  private static void lastEvent(Observation r, TurnEvent last, int observer) {
+  private void lastEvent(Observation r, TurnEvent last, int observer) {
     switch (last.kind()) {
       case NONE -> {
         assertNull(r.lastEvent());

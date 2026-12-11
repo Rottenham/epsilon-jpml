@@ -295,7 +295,8 @@ public final class InputSchema {
         v -> FieldSpec.ids(TileTokens.of(v).count()),
         (r, c) -> c.id(0, r.token(r.observation.lastEventTile()))),
     /** 直前のイベントの牌が赤。 */
-    LAST_EVENT_AKA(v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.observation.lastEventAka())),
+    LAST_EVENT_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.akaDora && r.observation.lastEventAka())),
     /** 直前のツモが嶺上。 */
     LAST_EVENT_RINSHAN(
         v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.observation.lastEventRinshan())),
@@ -403,7 +404,8 @@ public final class InputSchema {
             c.count(token, r.tiles.hand(r.physicalOf[token]));
         }),
     /** 自分の手に赤がある。 */
-    HAND_AKA(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.handRed())),
+    HAND_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.handRed() & r.tiles.redKinds())),
     /**
      * 今ツモった牌の種類。局のフィールドにある直前のイベント（自分のツモ）の牌と同じ事実だが、手出しとツモ切りを牌のトークンから直接
      * 読めるように重ねて置く。
@@ -433,7 +435,8 @@ public final class InputSchema {
                 r.tiles.dora(r.physicalOf[token]) + (token == r.tokens.nukiDoraToken() ? 1 : 0));
         }),
     /** この種類の赤がまだ見えていない（河・副露・ドラ表示・自分の手のどれにも出ていない）。ドラ表示の赤はこのフィールドだけが持つ。 */
-    UNSEEN_AKA(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.unseenRed())),
+    UNSEEN_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.unseenRed() & r.tiles.redKinds())),
     /** 自分の河にある。 */
     OWN_RIVER(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.safety.river(0))),
     /** 各相手に対する安全度。 */
@@ -500,7 +503,7 @@ public final class InputSchema {
         v -> FieldSpec.flag(),
         (r, c) -> {
           for (int e = r.fromRecord; e < r.events.events(); e++)
-            c.flag(r.events.position(e), r.events.aka(e));
+            c.flag(r.events.position(e), r.akaDora && r.events.aka(e));
         }),
     TSUMOGIRI(
         v -> FieldSpec.flag(),
@@ -567,7 +570,7 @@ public final class InputSchema {
           for (int i = r.fromMeld; i < r.events.meldEntries(); i++) {
             int e = r.events.meldEntry(i);
             Meld meld = r.events.meld(e);
-            c.value(r.events.position(e), meld.aka());
+            c.value(r.events.position(e), r.akaDora ? meld.aka() : meld.plain().aka());
           }
         }),
     /** 打った席の何打目か（打牌のイベントだけ）。 */

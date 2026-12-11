@@ -166,7 +166,7 @@ public class EncodingTest {
       Arrays.sort(expected);
       Arrays.sort(served);
       assertEquals(served, expected, "the encoded rows are not the captured observations");
-      encoding.answer(FloatBuffer.allocate(encoding.actions()), PriorSettings.STANDARD);
+      encoding.answer(FloatBuffer.allocate(encoding.actions()), PriorSettings.STANDARD, PolicyParams.of(1));
       for (PolicyRequest request : requests) {
         assertNotNull(request.sigma);
         assertEquals(request.sigma.length, request.legalCount());
@@ -226,8 +226,8 @@ public class EncodingTest {
           }
           assertTrue(winIndex[r] >= 0);
         }
-        legacyEnc.answer(FloatBuffer.wrap(raw), PriorSettings.STANDARD);
-        certEnc.answer(FloatBuffer.wrap(raw), PriorSettings.STANDARD);
+        legacyEnc.answer(FloatBuffer.wrap(raw), PriorSettings.STANDARD, PolicyParams.of(1));
+        certEnc.answer(FloatBuffer.wrap(raw), PriorSettings.STANDARD, PolicyParams.of(1));
 
         // 行 0: CERT_TOP -> クランプされて和了が選ばれる
         int w0 = winIndex[0];

@@ -173,9 +173,15 @@ public final class AfterHand {
     return nuki;
   }
 
-  /** 手・面子・抜いた北にあるドラの数（表ドラ・赤・抜きドラ。裏ドラは数えない）。抜いた北は 1 枚につき、1 と北を指す表示の数を足す。 */
+  /**
+   * 手・面子・抜いた北にあるドラの数（表ドラ・赤・抜きドラ。裏ドラは数えない）。赤は数えるルールのときだけ足す。抜いた北は 1 枚につき、
+   * 1 と北を指す表示の数を足す。
+   */
   public int dora() {
-    return concealedDora + Long.bitCount(ownedRed) + meldDora + nuki * (1 + tiles.dora(Tiles.PEI));
+    return concealedDora
+        + Long.bitCount(ownedRed & tiles.redKinds())
+        + meldDora
+        + nuki * (1 + tiles.dora(Tiles.PEI));
   }
 
   /** 採点の条件に、純手牌・面子・純手牌の赤・抜いた北を書く。呼ぶ前に、採点の条件の手と面子を空にしておく。 */
