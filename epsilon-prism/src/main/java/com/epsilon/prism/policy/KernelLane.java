@@ -5,6 +5,7 @@ import ai.djl.engine.Engine;
 import ai.djl.pytorch.engine.PtEngine;
 import ai.djl.pytorch.engine.PtEvent;
 import ai.djl.pytorch.engine.PtStream;
+import com.epsilon.prism.backend.KernelDevices;
 import com.epsilon.prism.backend.KernelInputs;
 import com.epsilon.prism.input.HostBatch;
 import com.epsilon.prism.kernel.KernelProvider;
@@ -38,7 +39,7 @@ final class KernelLane implements NativeInference.Lane {
     try {
       Plan plan;
       try {
-        plan = provider.open(request, stream.getId());
+        plan = KernelDevices.openPlan(provider, request, stream);
       } catch (RuntimeException | LinkageError e) {
         throw new IllegalStateException(
             "Cannot open the "

@@ -8,6 +8,7 @@ import ai.djl.pytorch.engine.PtStream;
 import com.epsilon.agent.runtime.Kernels;
 import com.epsilon.agent.runtime.PinnedUploads;
 import com.epsilon.agent.runtime.Precision;
+import com.epsilon.prism.backend.KernelDevices;
 import com.epsilon.prism.backend.KernelInputs;
 import com.epsilon.prism.backend.WeightPack;
 import com.epsilon.prism.input.BatchPlan;
@@ -160,7 +161,7 @@ sealed interface Anchor extends AutoCloseable permits Anchor.Eager, Anchor.Nativ
       try (var manager = NDManager.newBaseManager(Device.cpu())) {
         network.readWeights(directory, manager);
         var pack = WeightPack.publication(network, VERSION);
-        Plan plan = provider.open(request, stream.getId());
+        Plan plan = KernelDevices.openPlan(provider, request, stream);
         try {
           plan.publish(pack);
           return new Native(plan, stream, request);

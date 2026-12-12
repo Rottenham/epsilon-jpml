@@ -3,6 +3,8 @@ package com.epsilon.prism.backend;
 import ai.djl.Device;
 import ai.djl.engine.Engine;
 import ai.djl.pytorch.engine.PtEngine;
+import ai.djl.pytorch.engine.PtStream;
+import ai.djl.pytorch.jni.JniUtils;
 import ai.djl.pytorch.jni.LibUtils;
 import com.epsilon.agent.runtime.Kernels;
 import com.epsilon.prism.input.BatchPlan;
@@ -36,6 +38,18 @@ public final class KernelDevices {
         use,
         KernelInputs.capacity(network.format(), capacity),
         KernelProvider.Cache.OFF);
+  }
+
+  /**
+   * PyTorch のキャッシュが持つ未使用のデバイスメモリを返してから、ストリームに専用カーネルの計画を開く。計画の作業領域は PyTorch の外で
+   * 確保するので、学習の後にキャッシュに残ったメモリが作業領域の確保を妨げる。
+   *
+   * @param stream 計画を積む GPU の計算ストリーム
+   */
+  public static KernelProvider.Plan openPlan(
+      KernelProvider provider, KernelProvider.Request request, PtStream stream) {
+    JniUtils.emptyCudaCache();
+    return provider.open(request, stream.getId());
   }
 
   /**
