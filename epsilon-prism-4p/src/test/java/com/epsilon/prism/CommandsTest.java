@@ -19,6 +19,7 @@ import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.app.Evaluate;
 import com.epsilon.prism.app.FitCohorts;
 import com.epsilon.prism.app.GrpCalibration;
+import com.epsilon.prism.app.GrpOutcomeFit;
 import com.epsilon.prism.app.JobsCreate;
 import com.epsilon.prism.app.JobsList;
 import com.epsilon.prism.app.JobsRetry;
@@ -77,6 +78,7 @@ public class CommandsTest {
           "grp-refit",
           "grp-switch",
           "grp-fit",
+          "grp-outcomes",
           "play-tenhou",
           "play-riichi");
 
@@ -131,6 +133,9 @@ public class CommandsTest {
     Assert.assertEquals(
         section(GrpCalibration.class, "grp-calibration", "run = '/r'\ncohort = 1"),
         new GrpCalibration(R, 1));
+    Assert.assertEquals(
+        section(GrpOutcomeFit.class, "grp-outcomes", "run = \"/r\"\ncohorts = \"3..5\"\nout = \"/o\""),
+        new GrpOutcomeFit(R, "3..5", O, 4, 1));
     Assert.assertEquals(
         section(PlayTenhou.class, "play-tenhou", "model = \"prism:/m\"\nroom = \"1234\""),
         new PlayTenhou(
