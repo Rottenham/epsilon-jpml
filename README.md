@@ -42,7 +42,7 @@ java -jar epsilon-prism-4p/target/epsilon-prism-4p-1.0-SNAPSHOT-all.jar evaluate
 
 ## 许可证
 
-代码和 `weights/` 里的权重都以 [GPL-3.0](LICENSE) 发布。第三方代码的许可证见 [LICENSES](LICENSES/README.md)。
+代码以 [GPL-3.0](LICENSE) 发布。`weights/` 和 `starters/` 里的模型权重以 [MIT](weights/LICENSE) 发布。第三方代码的许可证见 [LICENSES](LICENSES/README.md)。
 
 ---
 

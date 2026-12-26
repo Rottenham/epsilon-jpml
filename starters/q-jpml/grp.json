@@ -1,0 +1,17 @@
+{
+  "model": "OutcomeNetwork",
+  "variant": "JPML_4P",
+  "fields": {
+    "ROUND": 8,
+    "HONBA": 1,
+    "KYOTAKU": 1,
+    "SCORE": 4,
+    "RANK": 16,
+    "GAP": 6
+  },
+  "hidden": 128,
+  "links": {
+    "RANK": 32,
+    "WINNER": 96
+  }
+}

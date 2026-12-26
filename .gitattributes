@@ -3,3 +3,6 @@
 
 # 上流のライセンス原文の改行を保持する。
 /LICENSES/** -text
+
+*.f32 binary
+weights.bin binary

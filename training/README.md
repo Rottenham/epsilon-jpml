@@ -17,19 +17,24 @@
 
 ## 2. 起始网络
 
-主网络从空白开始，但两次训练都需要一个小的 GRP 网络，用来从局末点数预测终局得点；u4 还需要一个局结果网络。仓库不附带这两个文件，可以这样训练出来：
+主网络从空白开始，但训练需要两个小网络，仓库里已经附带，就是我们训练时用的那两个：
+
+- `starters/grp-jpml-scores`：GRP，用来从局末点数预测终局得点。u2 和 u4 都需要。
+- `starters/q-jpml`：局结果网络，用 u2 第 264 到 272 批对局训练。只有 u4 需要。
+
+直接训练可以跳到第 3 步。想自己重新训练它们，可以这样做：
 
 ```bash
 # 约 33 万个半庄的自对弈，只用来收集对局记录
 prism settings create --run runs/bootstrap --settings training/configs/bootstrap.toml
 prism train --run runs/bootstrap
-prism grp-fit --run runs/bootstrap --train 1..4 --check 5..5 --scores true --out starters/grp-jpml-scores
+prism grp-fit --run runs/bootstrap --train 1..4 --check 5..5 --scores true --out starters/my-grp
 
 # 只有 u4 需要，用 main 分支的 jar；--run 是任何保留了 grp/counts 的训练，前两批不会被使用
-prism grp-outcomes --run runs/u2 --cohorts 264..272 --out starters/q-jpml
+prism grp-outcomes --run runs/u2 --cohorts 264..272 --out starters/my-q
 ```
 
-我们的局结果网络是用 u2 第 264 到 272 批对局训练的。不想先训练 u2 的话，可以删掉 `u4.toml` 里的 `outcomes` 一行：训练会先只用 GRP，等自对弈重新训练出的局结果网络通过检验后再启用。
+然后把 `configs/` 里的 `grp` 和 `outcomes` 改成新的路径。
 
 我们收集起始记录时是从 [Epsilon-Prism v760](https://github.com/KoutaChan/Epsilon/releases/tag/epsilon-prism-v760) 的权重出发的，而上面的配置从空白网络出发，所以得到的 GRP 不会和我们的完全相同。要照我们的做法，在 `train` 之前把 v760 的 `m0` 放进 `runs/bootstrap/snapshots/00001/`，再写一个内容为 `{"version": 1}` 的 `policy.json`。
 
@@ -72,7 +77,7 @@ prism evaluate --settings training/configs/evaluate.toml --model prism:weights/u
 1. 安装 `vastai` 命令行并登录，把 SSH 密钥放在 `~/.ssh/id_ed25519_vast`。脚本按 `%APPDATA%\Python\Python312\Scripts\vastai.exe` 查找命令。
 2. 准备 `cloud/bundle/`：
    - `prism4p-jpml.jar`：第 1 步构建出的 jar；
-   - `grp-jpml-scores/` 和 `q-jpml-S264-272/`：第 2 步得到的两个网络，后者对应 `starters/q-jpml`；
+   - `grp-jpml-scores/` 和 `q-jpml-S264-272/`：从 `starters/` 复制，后者对应 `starters/q-jpml`；
    - `v760-jpml/`：按第 4 步改好的 v760。
 3. 准备 `cloud/native-linux.tgz`：在带 CUDA 12.8 开发镜像的 Linux 机器上，把 `bundle/`、djl-rocm（放在 `djl/`）和本仓库的 `epsilon-prism-kernel`（放在 `kernel/`）放进 `/root/work`，运行 `build-native.sh`。
 4. 训练 u2 时，用 `bundle-u2/` 里的文件覆盖 `bundle/` 里的同名文件，并换上 u2 分支的 jar。

@@ -80,7 +80,6 @@ AGENTS.md
 # Training inputs, outputs and secrets
 /runs/
 /evals/
-/starters/
 /records-out/
 /training/cloud/results/
 /training/cloud/supervisor/
