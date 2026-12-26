@@ -1,0 +1,29 @@
+# One seat of the candidate against three of the opponent, and the reverse, on fixed walls.
+[run]
+variant = "JPML_4P"
+utility = "JPML"
+seed = 1
+
+[table]
+activeGames = 2048
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 2048
+
+[learner]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+
+[evaluation.tables.heuristic]
+opponent = "heuristic"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 1

@@ -1,0 +1,21 @@
+{
+  "architecture": "epsilon-prism-v4",
+  "inputSchema": "82e662a126f305d4",
+  "headSchema": "58915d73cb08336d",
+  "shape": {
+    "hidden": 256,
+    "depth": 2,
+    "ffn": 1536,
+    "candidate": 1536
+  },
+  "reward": {
+    "unit": "JPML_PT",
+    "scale": 30.0,
+    "ranks": [
+      8.0,
+      4.0,
+      -4.0,
+      -8.0
+    ]
+  }
+}

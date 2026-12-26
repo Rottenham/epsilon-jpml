@@ -1,0 +1,24 @@
+# u2: from a blank V2 network under JPML rules. Use the jar of the u2 branch, which has no run.utility key.
+[run]
+variant = "JPML_4P"
+seed = 1
+
+[phi]
+source = "SELF_GRP"
+
+[phi.start]
+kind = "GRP_CHECKPOINT"
+grp = "starters/grp-jpml-scores"
+
+[schedule]
+iterations = 272
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 2048
+
+[learner]
+devices = ["gpu0"]
+precision = "BFLOAT16"

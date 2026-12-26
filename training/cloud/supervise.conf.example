@@ -1,0 +1,34 @@
+# Copy to supervise.conf and set the values marked SET. supervise.sh re-reads the file every minute.
+# WARNING: the supervisor and the kill switch act on the WHOLE Vast.ai account. They destroy instances that their own
+# drivers do not own, so use an account (or a team) that runs nothing else.
+
+# "NAME ARM TARGET_VERSION ENV...": ARMS=V4 is u4; ARMS=S is u2 (install bundle-u2/ and the u2 jar first).
+JOBS=(
+  "scratch-V4 V4 577 ARMS=V4 GPUS=2 TABLES=ref,ladder8,ladder32,v760 KEEP=1 ITERATIONS=576"
+)
+DECIDE=""
+FASTFAIL_TABLE=""
+MAX_BOXES=1
+# Hosts bill bandwidth on top of the hourly price; a new box downloads about 5 GB. Several GPUs need PCIe bandwidth.
+OFFER="gpu_name=RTX_5090 num_gpus=2 cpu_cores_effective>=90 cpu_ram>=96 disk_space>=200 pcie_bw>=25 reliability>0.98 cuda_vers>=12.8 inet_down>=300 inet_down_cost<=0.011 inet_up_cost<=0.011 verified=true rentable=true"
+# GB. Vast cannot grow a disk later.
+DISK=200
+# SET: highest hourly price in dollars.
+MAX_DPH=2.0
+# SET: rental attempts in all.
+MAX_RENTALS=3
+# SET: hard cap on the account's lifetime spend (Vast's total_spend), not on this run: today's total_spend plus the budget.
+SPEND_LIMIT=
+# Dollars held back from SPEND_LIMIT for charges total_spend does not show yet.
+BILLING_RESERVE=0.05
+BILLING_LAG_MINUTES=5
+MAX_RENT_FAILURES=5
+# Per GPU count: collect decisions/s and games/hour, measured on RTX 5090 boxes with u4. A box under half is replaced.
+# u2 measured [1]="680000 225000" [2]="1410000 429000" [4]="1500000 552000".
+BASELINE=([1]="270000 92000" [2]="477000 164000")
+SETUP_MINUTES=8
+RETIRE_MINUTES=3
+# A box destroys itself this many hours after it was rented, whatever happens.
+MAX_BOX_HOURS=168
+STALE_MINUTES=10
+KILLSWITCH_EXTRA_BOXES=0

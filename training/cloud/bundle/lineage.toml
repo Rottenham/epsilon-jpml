@@ -1,0 +1,49 @@
+# Epsilon's lineage tables (presets/three-player-lineage.toml, in 4-player seatings and JPML utility): ref is the anchor,
+# a duel with version 32 from v40; ladder8 and ladder32 duel the version 8 and 32 before. v760 (not Epsilon's) duels
+# v760-jpml, the yardstick for the JPML goal. Read by finetune.sh (arms S, V4)
+# and versions.sh.
+[evaluation.tables.ref]
+opponent = "version:32"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3", "3v1"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 40
+onPromotion = false
+
+[evaluation.tables.ladder8]
+opponent = "version:-8"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3", "3v1"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 16
+
+[evaluation.tables.ladder32]
+opponent = "version:-32"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3", "3v1"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 40
+
+[evaluation.tables.v760]
+opponent = "prism:/root/work/v760-jpml"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3", "3v1"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 1
+

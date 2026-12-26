@@ -1,0 +1,57 @@
+# u4: from a blank V4 network under JPML rules. Run consolidate before each train call.
+[run]
+variant = "JPML_4P"
+utility = "JPML"
+seed = 1
+
+[network]
+shape = "V4"
+
+[phi]
+source = "SELF_GRP"
+
+[phi.start]
+kind = "GRP_CHECKPOINT"
+grp = "starters/grp-jpml-scores"
+outcomes = "starters/q-jpml"
+
+[phi.grp]
+init = "WARM"
+schedule = "LINEAR"
+
+[phi.late]
+from = 1
+mode = "LATE_MERGED"
+
+[schedule]
+iterations = 576
+
+[fit.consolidate]
+enabled = true
+period = 16
+window = 16
+lrMode = "FULL"
+lrScale = 1.0
+
+[fit.mainRowWeight]
+DISCARD_EARLY = 0.5
+DISCARD_MID = 0.7
+DISCARD_LATE = 0.7
+
+[noise.allocation]
+mode = "APPLY"
+
+[noise.allocation.table]
+DISCARD_EARLY = {top = 3, rest = 0.25}
+DISCARD_MID = {top = 3, rest = 0.5}
+DISCARD_LATE = {top = 3, rest = 0.5}
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 2048
+
+[learner]
+devices = ["gpu0"]
+precision = "BFLOAT16"

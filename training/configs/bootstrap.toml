@@ -1,0 +1,23 @@
+# Self-play with the score-only Φ, only to collect the game records that train the starter GRP (grp-fit).
+[run]
+variant = "JPML_4P"
+utility = "JPML"
+seed = 1
+
+[phi]
+source = "SCORE_SMOOTH"
+records = true
+
+[schedule]
+iterations = 5
+cohorts = [{from = 1, games = 65536}]
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 2048
+
+[learner]
+devices = ["gpu0"]
+precision = "BFLOAT16"

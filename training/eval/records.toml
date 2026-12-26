@@ -1,0 +1,14 @@
+[run]
+variant = "JPML_4P"
+utility = "JPML"
+seed = 1
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 256
+
+[table]
+activeGames = 4
+workers = 2

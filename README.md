@@ -1,3 +1,51 @@
+# Epsilon-JPML
+
+日本职业麻将联盟（JPML）公式规的麻将 AI：从空白网络开始，只靠自对弈训练。本仓库包含引擎、训练代码和最强模型的权重。
+
+*A riichi mahjong AI for the JPML (日本プロ麻雀連盟) official rules, trained from scratch by self-play alone. This repository holds the engine, the training code and the weights of the strongest model.*
+
+本项目是 [KoutaChan/Epsilon](https://github.com/KoutaChan/Epsilon) 的修改版。PRISM 训练方法、网络结构和引擎主体都来自 Epsilon；我们从 2026 年 12 月起加入了 JPML 规则和相应的训练改动。上游的说明保留在[本页下方](#epsilon)。
+
+## 模型
+
+| 模型 | 网络 | 参数量 | 自对弈半庄数 | 代码 | 权重 |
+|---|---|---|---|---|---|
+| u4_v569 | PRISM v4 | 约 396 万 | 约 3,611 万 | `main` 分支 | [`weights/u4_v569`](weights/u4_v569) |
+| u2_v273 | PRISM v2 | 约 194 万 | 约 1,671 万 | `u2` 分支 | 未发布 |
+
+一席 u4_v569 对三席 u2_v273，共 131,072 个半庄：平均每半庄 +0.44 pt，平均顺位 2.4715。每 1,000 点素点计 1 pt，再加上按浮人数决定的顺位点。
+
+## 我们改了什么
+
+- JPML 规则：没有一发、里宝牌、杠宝牌和赤宝牌；没有途中流局、击飞和和了止；头跳；四杠子包牌；按浮人数计算顺位点。
+- 训练目标、GRP、南四局精确枚举和评测统计都支持 JPML 的得点。
+- 新增命令 `grp-outcomes`、`reading-probe` 和 `danger-score`。
+- [`training/`](training/README.md)：两次训练的配置、云端训练脚本和评测工具。
+
+完整改动见 `git log --author=Rottenham`。
+
+## 快速开始
+
+需要 JDK 21。构建时要从 GitHub Packages 下载 DJL，请先在 `~/.m2/settings.xml` 里为 `github` 配置一个有 `read:packages` 权限的令牌。
+
+```bash
+./mvnw -DskipTests -pl epsilon-prism-4p -am package
+export PYTORCH_FLAVOR=cpu
+java -jar epsilon-prism-4p/target/epsilon-prism-4p-1.0-SNAPSHOT-all.jar evaluate \
+  --settings training/configs/evaluate.toml --model prism:weights/u4_v569 --table heuristic --out evals/quick \
+  --set evaluation.tables.heuristic.walls=2 --set table.activeGames=8 \
+  --set 'inference.devices=["cpu"]' --set inference.precision=FLOAT32 --set inference.kernels=EAGER \
+  --set 'learner.devices=["cpu"]' --set learner.precision=FLOAT32
+```
+
+这条命令用 CPU 让模型和规则机器人打 8 个半庄。GPU 构建见 [BUILDING.md](BUILDING.md)，训练见 [training/README.md](training/README.md)。
+
+## 许可证
+
+代码和 `weights/` 里的权重都以 [GPL-3.0](LICENSE) 发布。第三方代码的许可证见 [LICENSES](LICENSES/README.md)。
+
+---
+
 <div align="center">
 
 # Epsilon

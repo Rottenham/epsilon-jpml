@@ -1,0 +1,29 @@
+# Duel with another model. The opponent must be an absolute path.
+[run]
+variant = "JPML_4P"
+utility = "JPML"
+seed = 1
+
+[table]
+activeGames = 2048
+
+[inference]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+kernels = "NATIVE"
+maxBatch = 2048
+
+[learner]
+devices = ["gpu0"]
+precision = "BFLOAT16"
+
+[evaluation.tables.v760]
+opponent = "prism:/path/to/v760-jpml"
+seating = {kind = "EVERY_PLACEMENT", splits = ["1v3", "3v1"]}
+draws = "SEAT_STREAMS"
+wallSet = "FIXED"
+walls = 8192
+stop = "FIXED"
+score = "UTILITY"
+every = 0
+from = 1

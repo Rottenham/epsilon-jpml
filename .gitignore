@@ -76,3 +76,21 @@ AGENTS.md
 /MEMO.md
 /epsilon-reviewer/PLAN.md
 /epsilon-reviewer/VALIDATION.md
+
+# Training inputs, outputs and secrets
+/runs/
+/evals/
+/starters/
+/records-out/
+/training/cloud/results/
+/training/cloud/supervisor/
+/training/cloud/supervise.conf
+/training/cloud/realtest.conf
+/training/cloud/.drive-*.sh
+/training/cloud/bundle/finetune.env
+/training/cloud/bundle/*/
+*.tgz
+*.tar
+.env
+*.pem
+id_ed25519*
