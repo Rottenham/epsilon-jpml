@@ -11,7 +11,16 @@
 
 ## 1. 构建
 
-用 NVIDIA GPU 训练需要 CUDA 版的 jar：按 [BUILDING.md](../BUILDING.md) 用 `-Pcuda,native-cuda` 构建，并设置 `PYTORCH_FLAVOR=cu128`。训练 u2 要先 `git checkout u2` 再构建。
+用 NVIDIA GPU 训练需要 CUDA 版的 jar：按 [BUILDING.md](../BUILDING.md) 用 `-Pcuda,native-cuda` 构建，并设置 `PYTORCH_FLAVOR=cu128`。
+
+训练 u2 要用 `u2` 分支的引擎。配置和起始网络只在 `main` 分支，所以把 u2 检出到旁边的目录构建，再回到本目录运行：
+
+```bash
+git worktree add ../epsilon-jpml-u2 u2
+(cd ../epsilon-jpml-u2 && ./mvnw -Pcuda,native-cuda -DskipTests -pl epsilon-prism-4p -am package)
+```
+
+下文的 `prism-u2` 指 `java -jar ../epsilon-jpml-u2/epsilon-prism-4p/target/epsilon-prism-4p-1.0-SNAPSHOT-all.jar`。
 
 如果学习时报错 `requires the ROCm native kernel build`，说明下载到的 DJL JNI 缺少注意力内核，需要从 [djl-rocm](https://github.com/KoutaChan/djl-rocm) 自行编译。我们用的是 `rocm` 分支的 `7a02afc`。
 
@@ -47,16 +56,16 @@ for segment in $(seq 72); do  # 72 × 8 = 576 轮
   prism consolidate --run runs/u4 && prism train --run runs/u4 --stop-after 8 || break
 done
 
-# u2：用 u2 分支的 jar
-prism settings create --run runs/u2 --settings training/configs/u2.toml
-prism train --run runs/u2
+# u2
+prism-u2 settings create --run runs/u2 --settings training/configs/u2.toml
+prism-u2 train --run runs/u2
 ```
 
 中断后运行同样的 `consolidate` 和 `train` 命令就会继续。多 GPU 时改 `inference.devices` 和 `learner.devices`，例如 `["gpu0", "gpu1"]`，并相应提高 `table.activeGames`，我们用每张卡 8192。
 
 每轮的自对弈半庄数是 Epsilon 的默认值：从 8,192 逐步升到 65,536。每轮发布一个版本，所以第 568 轮结束后得到 v569。
 
-显存只有 8 GB 的 Windows 机器请用 `local/train-loop.ps1`，它每轮重启一次进程，避免显存溢出到内存。它不运行 `consolidate`，所以只适合 u2。
+显存只有 8 GB 的 Windows 机器请用 `local/train-loop.ps1`，它每轮重启一次进程，避免显存溢出到内存。它不运行 `consolidate`，所以只适合 u2；先把环境变量 `PRISM_JAR` 设为 u2 的 jar。
 
 ## 4. 评测
 
