@@ -1,3 +1,8 @@
+> [!NOTE]
+> 这是 [KoutaChan/Epsilon](https://github.com/KoutaChan/Epsilon) 的修改版，2026 年 12 月起加入了日本职业麻将联盟（JPML）公式规的支持。本分支是训练 u2 模型所用的引擎。最新代码、训练配置和模型权重在 `main` 分支。
+>
+> *A modified version of Epsilon with support for the JPML rules, used to train the u2 model. See the `main` branch for the training code and weights.*
+
 <div align="center">
 
 # Epsilon
