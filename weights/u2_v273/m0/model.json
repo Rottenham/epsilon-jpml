@@ -1,0 +1,12 @@
+{
+  "architecture": "epsilon-prism-v2",
+  "inputSchema": "eeeb4f583cd2b92a",
+  "headSchema": "391be70aa4a7bf7b",
+  "shape": {
+    "hidden": 256,
+    "ffn": 512,
+    "gate": 256,
+    "depth": 2
+  },
+  "variant": "JPML_4P"
+}

@@ -1,8 +1,8 @@
 # Epsilon-JPML
 
-日本职业麻将联盟（JPML）公式规的麻将 AI：从空白网络开始，只靠自对弈训练。本仓库包含引擎、训练代码和最强模型的权重。
+日本职业麻将联盟（JPML）公式规的麻将 AI：从空白网络开始，只靠自对弈训练。本仓库包含引擎、训练代码，以及 u2、u4 两代最终模型的权重。
 
-*A riichi mahjong AI for the JPML (日本プロ麻雀連盟) official rules, trained from scratch by self-play alone. This repository holds the engine, the training code and the weights of the strongest model.*
+*A riichi mahjong AI for the JPML (日本プロ麻雀連盟) official rules, trained from scratch by self-play alone. This repository holds the engine, the training code and the final weights of both generations, u2 and u4.*
 
 本项目是 [KoutaChan/Epsilon](https://github.com/KoutaChan/Epsilon) 的修改版。PRISM 训练方法、网络结构和引擎主体都来自 Epsilon；我们从 2026 年 12 月起加入了 JPML 规则和相应的训练改动。上游的说明保留在[本页下方](#epsilon)。
 
@@ -11,7 +11,7 @@
 | 模型 | 网络 | 参数量 | 自对弈半庄数 | 代码 | 权重 |
 |---|---|---|---|---|---|
 | u4_v569 | PRISM v4 | 约 396 万 | 约 3,611 万 | `main` 分支 | [`weights/u4_v569`](weights/u4_v569) |
-| u2_v273 | PRISM v2 | 约 194 万 | 约 1,671 万 | `u2` 分支 | 未发布 |
+| u2_v273 | PRISM v2 | 约 194 万 | 约 1,671 万 | `u2` 分支 | [`weights/u2_v273`](weights/u2_v273) |
 
 一席 u4_v569 对三席 u2_v273，共 131,072 个半庄：平均每半庄 +0.44 pt，平均顺位 2.4715。每 1,000 点素点计 1 pt，再加上按浮人数决定的顺位点。
 

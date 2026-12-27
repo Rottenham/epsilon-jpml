@@ -73,7 +73,16 @@ prism-u2 train --run runs/u2
 prism evaluate --settings training/configs/evaluate.toml --model prism:weights/u4_v569 --table heuristic --out evals/heuristic
 ```
 
-`evaluate-v760.toml` 用来和 v760 对打。从上面的发布页下载 v760，在它的 `m0/model.json` 里加上 `"variant": "JPML_4P"`，再把配置里的 `opponent` 改成它的绝对路径。
+`evaluate-v760.toml` 用来让两个模型对打。u4_v569 对 u2_v273（对手要写绝对路径，Windows 上写成 `C:/...`）：
+
+```bash
+prism evaluate --settings training/configs/evaluate-v760.toml --model prism:weights/u4_v569 --table v760 --out evals/u4-vs-u2 \
+  --set 'evaluation.tables.v760.opponent="prism:/path/to/epsilon-jpml/weights/u2_v273"'
+```
+
+加上 `--set evaluation.tables.v760.walls=32768`，单席对三席就是 131,072 个半庄。
+
+要和 v760 对打，从上面的发布页下载 v760，在它的 `m0/model.json` 里加上 `"variant": "JPML_4P"`，再把配置里的 `opponent` 改成它的绝对路径。
 
 结果里的 `utility` 乘以 30 就是每半庄的 pt。`eval/playstats.py` 和 `eval/lossstats.py` 从结果目录（`evals/名称/jobs/` 下的子目录）统计和了率、放铳率等数据。在 Windows 上请用 `python -X utf8` 运行它们。`eval/paifu.sh` 让两个模型对打，并生成 tenhou.net/6 牌谱。
 
