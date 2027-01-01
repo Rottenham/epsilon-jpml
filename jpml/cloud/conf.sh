@@ -3,7 +3,7 @@ RUN=v41
 WORK=${WORK:-$HOME/Projects/MahjongAI/references/epsilon-release/v41}
 KIT=$WORK/kit
 RESULTS=$WORK/results
-OFFER='machine_id=36608 num_gpus=4 gpu_name=RTX_5080'
+OFFER='machine_id in [36608,161523] num_gpus=4 gpu_name=RTX_5080'
 MAX_DPH=1.25
 DISK=200
 STATE_MINUTES=${STATE_MINUTES:-20}
