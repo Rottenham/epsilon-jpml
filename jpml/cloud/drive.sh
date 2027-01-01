@@ -5,7 +5,7 @@
 id=$1 deadline=$2
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/conf.sh"
-VAST="$APPDATA/Python/Python312/Scripts/vastai.exe"
+VAST=${VAST:-$APPDATA/Python/Python312/Scripts/vastai.exe}
 say() { echo "$(date '+%m-%d %H:%M:%S') $*" | tee -a "$RESULTS/drive.log"; }
 alert() { say "ALERT $*"; bash "$here/notify.sh" "v4.1 training" "$*" & }
 sshopts=(-i "$HOME/.ssh/id_ed25519_vast" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=12 -o LogLevel=ERROR -o ServerAliveInterval=15)

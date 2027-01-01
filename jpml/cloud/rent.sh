@@ -5,7 +5,7 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/conf.sh"
 cap=$1 finish=$(date -d "$2" +%s) || exit 1
-VAST="$APPDATA/Python/Python312/Scripts/vastai.exe"
+VAST=${VAST:-$APPDATA/Python/Python312/Scripts/vastai.exe}
 [ -s "$KIT/prism.jar" ] || { echo "no kit: run kit.sh first"; exit 1; }
 [ "$("$VAST" show instances --raw | tr -d '[:space:]')" = "[]" ] || { echo "another box is running"; exit 1; }
 read -r offer machine dph < <("$VAST" search offers "$OFFER rentable=true reliability>0.98 inet_down_cost<=0.011 inet_up_cost<=0.011 pcie_bw>=25" \
