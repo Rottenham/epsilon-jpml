@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # train.sh RUN：一直训练到出现 STOP 文件。每发布一个大版本（编号不小于 FIRST）就暂停，依次打 TABLES 里的对手，再继续。
 # 再次运行会从保存的状态继续，并补上没评测的最新版本。START：只继承权重的策略目录，不设就从白纸开始。
-# u4 对照见 yardsticks.tsv，按半庄数比，不按版本号比。
+# u4 对照见 yardsticks.tsv，按四卡小时比，不按版本号比。
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/env.sh"
