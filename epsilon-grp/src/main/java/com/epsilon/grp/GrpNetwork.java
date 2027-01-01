@@ -4,8 +4,8 @@ import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 
 /**
- * GRP のネットワーク。h1 = ReLU(W1·x ＋ b1)、h2 = ReLU(W2·h1 ＋ b2)、z = W3·h2 ＋ b3、p = softmax(z)。p は最終順位の S! 通りの
- * 順列それぞれの確率。席は相対席で、順列の番号は RankPermutations に従う。段階ごとの出力ヘッドを持つときは、次局の段階
+ * GRP のネットワーク。h1 = ReLU(W1·x ＋ b1)、h2 = ReLU(W2·h1 ＋ b2)、z = W3·h2 ＋ b3、p = softmax(z)。p は終局の結果（天鳳のルールでは
+ * 最終順位の S! 通りの順列、JPML では順列と浮いた人の数の組）それぞれの確率。席は相対席で、結果の番号は GrpOutcomes に従う。段階ごとの出力ヘッドを持つときは、次局の段階
  * （GrpPhase）の W3・b3 を使う。重みは書き換えず、作業領域はスレッドごとに持つ。
  *
  * <p>層の計算には Dense を使う。隠れ層は float、z と softmax は double で求め、指数は StrictMath で求める。値は卓だけで決まり、
@@ -15,7 +15,7 @@ public final class GrpNetwork {
 
   private final GrpShape shape;
   private final GrpLayout layout;
-  private final RankPermutations permutations;
+  private final GrpOutcomes outcomes;
   private final float[] weights;
 
   /** テンソルごとの、重みの配列の中での開始位置（GrpTensor の宣言の順）。 */
@@ -23,17 +23,22 @@ public final class GrpNetwork {
 
   private final int width;
   private final int hidden;
+
+  /** 終局の結果の数（softmax を取る出力の数）と、点の頭を含む出力層の出力の数。 */
   private final int outputs;
+
+  private final int layerOutputs;
 
   private GrpNetwork(GrpShape shape, float[] weights) {
     this.shape = shape;
     this.weights = weights;
     layout = shape.layout();
-    permutations = RankPermutations.of(shape.variant());
+    outcomes = GrpOutcomes.of(shape.variant());
     starts = GrpTensor.starts(shape);
     width = layout.width();
     hidden = shape.hidden();
-    outputs = permutations.count();
+    outputs = outcomes.count();
+    layerOutputs = shape.outputs();
   }
 
   /**
@@ -73,23 +78,33 @@ public final class GrpNetwork {
   }
 
   /**
-   * 順列ごとの確率を書く。
+   * 結果ごとの確率を書く。
    *
-   * @param out 書き先（長さ S!）
+   * @param out 書き先（長さは結果の数）
    */
   public void permutations(GrpState state, GrpWorkspace workspace, double[] out) {
     permutations(check(workspace).encoder.load(state), workspace, out);
   }
 
   /**
-   * 半荘が続く卓の、順列ごとの確率を書く。
+   * 半荘が続く卓の、結果ごとの確率を書く。
    *
-   * @param out 書き先（長さ S!）
+   * @param out 書き先（長さは結果の数）
    */
   public void permutations(TableState table, GrpWorkspace workspace, double[] out) {
     requireOutput(out, outputs);
     forward(table, check(workspace));
     System.arraycopy(workspace.probabilities, 0, out, 0, outputs);
+  }
+
+  /**
+   * 最後に {@link #permutations} で求めた卓の、絶対席ごとの最終の点の期待値を書く。点の頭が無ければ局末の点。
+   *
+   * @param out 書き先（長さ S）
+   */
+  public void expectedScores(GrpWorkspace workspace, double[] out) {
+    double[] expected = check(workspace).expectedScores;
+    System.arraycopy(expected, 0, out, 0, expected.length);
   }
 
   /** p を求めて作業領域に書く。 */
@@ -115,13 +130,19 @@ public final class GrpNetwork {
     int head = shape.phaseHeads() ? GrpPhase.of(shape.variant(), table.round()).ordinal() : 0;
     Dense.logits(
         weights,
-        at[GrpTensor.W3.ordinal()] + head * hidden * outputs,
-        at[GrpTensor.B3.ordinal()] + head * outputs,
+        at[GrpTensor.W3.ordinal()] + head * hidden * layerOutputs,
+        at[GrpTensor.B3.ordinal()] + head * layerOutputs,
         workspace.hidden2,
         hidden,
         workspace.logits,
-        outputs);
-    softmax(workspace);
+        layerOutputs);
+    softmax(workspace, outputs);
+    int seats = shape.variant().seats();
+    for (int seat = 0; seat < seats; seat++) {
+      int relative = Seats.relative(table.dealer(), seat, seats);
+      double change = shape.scores() ? workspace.logits[outputs + relative] : 0;
+      workspace.expectedScores[seat] = table.score(seat) + GrpShape.SCORE_UNIT * change;
+    }
   }
 
   private GrpWorkspace check(GrpWorkspace workspace) {
@@ -132,20 +153,20 @@ public final class GrpNetwork {
     return workspace;
   }
 
-  /** p_k = exp(z_k − max z) / Σ exp(z_l − max z)。 */
-  private static void softmax(GrpWorkspace workspace) {
+  /** 終局の結果の出力（先頭の {@code classes} 個）について p_k = exp(z_k − max z) / Σ exp(z_l − max z)。 */
+  private static void softmax(GrpWorkspace workspace, int classes) {
     double[] z = workspace.logits;
     double[] p = workspace.probabilities;
     double max = z[0];
-    for (int k = 1; k < z.length; k++) {
+    for (int k = 1; k < classes; k++) {
       max = Math.max(max, z[k]);
     }
     double sum = 0;
-    for (int k = 0; k < z.length; k++) {
+    for (int k = 0; k < classes; k++) {
       p[k] = StrictMath.exp(z[k] - max);
       sum += p[k];
     }
-    for (int k = 0; k < z.length; k++) {
+    for (int k = 0; k < classes; k++) {
       p[k] /= sum;
     }
   }

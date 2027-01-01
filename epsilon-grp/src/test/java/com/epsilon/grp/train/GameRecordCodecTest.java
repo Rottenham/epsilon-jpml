@@ -164,7 +164,7 @@ public class GameRecordCodecTest {
       RankPermutations table = RankPermutations.of(Variant.TENHOU_4P);
       for (int handEnd = 0; handEnd < game.handEnds().size(); handEnd++) {
         GrpState state = game.handEnds().get(handEnd);
-        int permutation = game.realizedPermutation(handEnd);
+        int permutation = game.realizedOutcome(handEnd);
         for (int relative = 0; relative < 4; relative++) {
           int seat = (state.dealer() + relative) % 4;
           Assert.assertEquals(table.rank(permutation, relative), game.finalRank(seat));

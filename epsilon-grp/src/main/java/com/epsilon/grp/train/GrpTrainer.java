@@ -89,7 +89,8 @@ public final class GrpTrainer {
   private static float[] scratch(GrpShape shape, GrpRows train, long seed) {
     float[] weights =
         GrpGraph.scratch(shape, new SplittableRandom(SeedMixer.mix64(seed ^ INIT_SALT)));
-    int outputs = shape.outputs();
+    int outputs = shape.classes();
+    int layerOutputs = shape.outputs();
     double[] counts = new double[shape.heads() * outputs];
     float scale = (float) (train.size() / train.totalWeight());
     for (int row = 0; row < train.size(); row++) {
@@ -108,7 +109,7 @@ public final class GrpTrainer {
       }
       for (int k = 0; k < outputs; k++) {
         double count = counts[head * outputs + k] > 0 ? counts[head * outputs + k] : ABSENT_COUNT;
-        weights[bias + head * outputs + k] = (float) Math.log(count / total);
+        weights[bias + head * layerOutputs + k] = (float) Math.log(count / total);
       }
     }
     return weights;

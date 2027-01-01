@@ -11,16 +11,22 @@ import java.util.Objects;
 /**
  * GRP の学習の行を、ネットワークに入れるバッチに詰める。配列は作るときに 1 度だけ確保し、バッチごとに使い回す。行 i の値は次の
  * 位置に置く。入力は {@code inputs[i × width ...]}、局の段階で選んだ出力ヘッドの印は {@code headMask[i × headCount + ヘッド]}、
- * 目標（実際の順列の one-hot）は {@code targets[i × S! ...]}、重みは {@code weights[i]}。
+ * 目標（実際の結果の one-hot）は {@code targets[i × 結果の数 ...]}、点の頭の目標（相対席ごとの (最終の点 − 局末の点) /
+ * {@link GrpShape#SCORE_UNIT}）は {@code scoreTargets[i × scores ...]}、重みは {@code weights[i]}。
  */
 final class RowBatch implements TrainingLoop.Batch<GrpRows> {
 
   final int width;
   final int headCount;
   final int outputs;
+
+  /** 点の頭の出力の数（無ければ 0）。 */
+  final int scores;
+
   final float[] inputs;
   final float[] headMask;
   final float[] targets;
+  final float[] scoreTargets;
   final float[] weights;
   int size;
 
@@ -37,10 +43,12 @@ final class RowBatch implements TrainingLoop.Batch<GrpRows> {
     this.capacity = capacity;
     width = layout.width();
     headCount = shape.heads();
-    outputs = shape.outputs();
+    outputs = shape.classes();
+    scores = shape.outputs() - outputs;
     inputs = new float[capacity * width];
     headMask = new float[capacity * headCount];
     targets = new float[capacity * outputs];
+    scoreTargets = new float[capacity * scores];
     weights = new float[capacity];
     row = new float[width];
   }
@@ -55,6 +63,7 @@ final class RowBatch implements TrainingLoop.Batch<GrpRows> {
     Arrays.fill(inputs, 0, size * width, 0f);
     Arrays.fill(headMask, 0, size * headCount, 0f);
     Arrays.fill(targets, 0, size * outputs, 0f);
+    Arrays.fill(scoreTargets, 0, size * scores, 0f);
     size = 0;
   }
 
@@ -73,6 +82,11 @@ final class RowBatch implements TrainingLoop.Batch<GrpRows> {
     GrpState state = GrpState.ofKey(rows.variant(), rows.keys[index]);
     float weight = rows.weightOf(index) * scale;
     add(state, rows.permutations[index], weight);
+    int row = size - 1;
+    for (int seat = 0; seat < scores; seat++) {
+      double change = GrpRows.SCORE_STEP * rows.scoreChanges[index * scores + seat];
+      scoreTargets[row * scores + seat] = (float) (change / GrpShape.SCORE_UNIT);
+    }
   }
 
   /** 入力、選んだ出力ヘッド、重みを書いて行を 1 つ足し、その行の番号を返す。目標は呼び出し元が書く。 */

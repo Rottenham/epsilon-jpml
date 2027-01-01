@@ -36,8 +36,11 @@ public final class GrpCheckpoint {
   private static final String FIELDS = "fields";
   private static final String HIDDEN = "hidden";
   private static final String PHASE_HEADS = "phaseHeads";
+  private static final String SCORE_HEAD = "scoreHead";
 
   private static final Set<String> KEYS = Set.of(MODEL, VARIANT, FIELDS, HIDDEN, PHASE_HEADS);
+  private static final Set<String> SCORED_KEYS =
+      Set.of(MODEL, VARIANT, FIELDS, HIDDEN, PHASE_HEADS, SCORE_HEAD);
 
   private GrpCheckpoint() {}
 
@@ -74,9 +77,10 @@ public final class GrpCheckpoint {
     if (!model.equals(NETWORK)) {
       throw new IOException("Unknown GRP model " + model + " in " + directory);
     }
-    if (!root.keySet().equals(KEYS)) {
+    Set<String> keys = root.has(SCORE_HEAD) ? SCORED_KEYS : KEYS;
+    if (!root.keySet().equals(keys)) {
       throw new IOException(
-          JSON_FILE + " in " + directory + " has keys " + root.keySet() + ", expected " + KEYS);
+          JSON_FILE + " in " + directory + " has keys " + root.keySet() + ", expected " + keys);
     }
     GrpShape shape = shape(root, directory);
     float[] weights = weights(directory, GrpTensor.starts(shape)[GrpTensor.values().length]);
@@ -124,6 +128,9 @@ public final class GrpCheckpoint {
     root.add(FIELDS, fields);
     root.addProperty(HIDDEN, shape.hidden());
     root.addProperty(PHASE_HEADS, shape.phaseHeads());
+    if (shape.scores()) {
+      root.addProperty(SCORE_HEAD, true);
+    }
     return new GsonBuilder().setPrettyPrinting().create().toJson(root) + "\n";
   }
 
@@ -150,7 +157,8 @@ public final class GrpCheckpoint {
           variant,
           fields(root, variant, directory),
           root.get(HIDDEN).getAsInt(),
-          root.get(PHASE_HEADS).getAsBoolean());
+          root.get(PHASE_HEADS).getAsBoolean(),
+          root.has(SCORE_HEAD) && root.get(SCORE_HEAD).getAsBoolean());
     } catch (RuntimeException malformed) {
       throw new IOException(
           "Malformed " + JSON_FILE + " in " + directory + ": " + malformed.getMessage(), malformed);

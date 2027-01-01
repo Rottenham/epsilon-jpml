@@ -17,7 +17,7 @@ public class GrpNetworkTest {
         GrpShape shape = GrpFixtures.shape(variant, 16, phaseHeads);
         GrpNetwork network = GrpFixtures.network(shape, 11, 0.8);
         GrpWorkspace workspace = GrpWorkspace.of(shape);
-        RankPermutations table = RankPermutations.of(variant);
+        GrpOutcomes table = GrpOutcomes.of(variant);
         int seats = variant.seats();
         double[] probabilities = new double[table.count()];
         double[] marginals = new double[seats * seats];

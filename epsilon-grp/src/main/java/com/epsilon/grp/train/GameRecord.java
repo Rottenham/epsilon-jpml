@@ -1,7 +1,7 @@
 package com.epsilon.grp.train;
 
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpState;
-import com.epsilon.grp.RankPermutations;
 import com.epsilon.mahjong.rules.Placement;
 import com.epsilon.mahjong.rules.Variant;
 import java.util.Arrays;
@@ -39,9 +39,9 @@ public record GameRecord(Variant variant, long gameId, List<GrpState> handEnds, 
     return Placement.rank(finalScores, seat);
   }
 
-  /** その局末から見た、実際の最終順位の順列の番号。席は次局の親を 0 とする相対席で、番号は RankPermutations に従う。 */
-  public int realizedPermutation(int handEnd) {
-    return RankPermutations.of(variant).realized(finalScores, handEnds.get(handEnd).dealer());
+  /** その局末から見た、実際の終局の結果の番号。席は次局の親を 0 とする相対席で、番号は GrpOutcomes に従う。 */
+  public int realizedOutcome(int handEnd) {
+    return GrpOutcomes.of(variant).realized(finalScores, handEnds.get(handEnd).dealer());
   }
 
   /** コピーを返す。 */

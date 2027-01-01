@@ -34,7 +34,7 @@ public class GrpRowsTest {
               .add(
                   row(
                       game.handEnds().get(handEnd).key(),
-                      game.realizedPermutation(handEnd),
+                      game.realizedOutcome(handEnd),
                       cohort));
         }
       }
