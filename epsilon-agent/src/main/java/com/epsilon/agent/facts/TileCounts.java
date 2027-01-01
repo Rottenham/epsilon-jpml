@@ -4,6 +4,7 @@ import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.observe.ObservationSchema.EventKind;
 import com.epsilon.agent.observe.codec.AkaMask;
 import com.epsilon.mahjong.action.Meld;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.tile.TileSet;
 import com.epsilon.mahjong.tile.Tiles;
@@ -28,6 +29,7 @@ public final class TileCounts {
   private final int[] unseen = new int[Tiles.KINDS];
   private final int[] dora = new int[Tiles.KINDS];
   private final int[] indicators = new int[Tiles.KINDS];
+  private final long redKinds;
   private int totalUnseen;
   private long handRed;
   private long seenRed;
@@ -37,6 +39,7 @@ public final class TileCounts {
   public TileCounts(Variant variant) {
     this.variant = variant;
     set = variant.tiles();
+    redKinds = variant.has(RuleFlag.AKA_DORA) ? set.redKinds() : 0;
   }
 
   /**
@@ -67,6 +70,11 @@ public final class TileCounts {
     Arrays.fill(indicators, 0);
     handRed = AkaMask.redKinds(o.handAkaMask());
     seenRed = handRed | AkaMask.redKinds(o.indicatorAkaMask());
+  }
+
+  /** 赤ドラとして数える 5 の種類のマスク。赤ドラの無いルール（連盟）では 0。 */
+  public long redKinds() {
+    return redKinds;
   }
 
   /** {@link #begin} の後に、イベントを前から順に 1 つずつ数える。 */

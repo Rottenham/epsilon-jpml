@@ -5,6 +5,7 @@ import com.epsilon.agent.facts.WaitScores.WinningTile;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.engine.EngineDecisionKind;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.score.RiichiState;
 import com.epsilon.mahjong.tile.Tiles;
 import com.epsilon.prism.Limits;
@@ -89,14 +90,15 @@ public final class Tokenizer {
   }
 
   private void writeSeats(Observation o, RowInputWriter out) {
-    int nagashi = facts.events.nagashiSeats();
+    int nagashi =
+        facts.variant.has(RuleFlag.NAGASHI_MANGAN) ? facts.events.nagashiSeats() : 0;
     for (int seat = 0; seat < facts.seatCount; seat++) {
       TokenWriter<SeatField> token = out.seat(seat);
       token.id(SeatField.RELATIVE_SEAT, seat);
       token.value(SeatField.WIND, WINDS[Math.floorMod(seat - o.dealer(), facts.seatCount)]);
       token.id(SeatField.RANK, facts.seatFacts.rank(seat));
       token.value(SeatField.RIICHI, o.riichi(seat));
-      token.flag(SeatField.IPPATSU, o.ippatsu(seat));
+      token.flag(SeatField.IPPATSU, facts.variant.has(RuleFlag.IPPATSU) && o.ippatsu(seat));
       token.flag(SeatField.MENZEN, facts.seatFacts.openMelds(seat) == 0);
       token.flag(SeatField.BEFORE_FIRST_DISCARD, o.beforeFirstDiscard(seat));
       token.count(SeatField.MELDS, facts.seatFacts.meldCount(seat));
@@ -214,10 +216,12 @@ public final class Tokenizer {
     field.id(
         TransitionField.MAIN_TILE,
         facts.token(type == Action.Type.NUKI ? Tiles.PEI : chosen.tile()));
-    field.value(TransitionField.TILE_SELECTION, chosen.selection());
+    field.value(
+        TransitionField.TILE_SELECTION,
+        facts.akaDora ? chosen.selection() : chosen.selection().plain());
     if (discard != chosen && discard != null) {
       field.id(TransitionField.CALL_DISCARD, facts.token(discarded));
-      field.flag(TransitionField.CALL_DISCARD_AKA, discard.selection().red());
+      field.flag(TransitionField.CALL_DISCARD_AKA, facts.akaDora && discard.selection().red());
     }
     field.flag(TransitionField.MENZEN, after.isMenzen());
     field.count(TransitionField.DORA, after.dora());

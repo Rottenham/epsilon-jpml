@@ -74,7 +74,7 @@ public final class PublishedPositions {
 
   private static void requireHistories(ObservationBatch rows) {
     var missing = EnumSet.allOf(History.class);
-    if (rows.variant() == Variant.TENHOU_4P) missing.remove(History.NUKI);
+    if (rows.variant().seats() == 4) missing.remove(History.NUKI);
     var row = new Observation(rows.variant());
     for (int i = 0; i < rows.size(); i++) {
       row.bind(rows, i);

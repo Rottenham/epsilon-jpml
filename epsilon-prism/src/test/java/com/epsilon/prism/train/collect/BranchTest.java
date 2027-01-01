@@ -170,6 +170,10 @@ public class BranchTest {
           assertEquals(
               x.ranks()[i * variant.seats() + rank], (float) ranks[seat * variant.seats() + rank]);
         }
+        assertEquals(x.values().length > 0, variant == Variant.JPML_4P);
+        if (x.values().length > 0) {
+          assertEquals(x.values()[i], (float) ranks[variant.seats() * variant.seats() + seat]);
+        }
         var finish = Finish.of(variant);
         var answers = new byte[Finish.QUESTIONS];
         finish.write(

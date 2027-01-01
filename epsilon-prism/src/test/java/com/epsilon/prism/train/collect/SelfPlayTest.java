@@ -119,9 +119,10 @@ public class SelfPlayTest {
       var second = new Policy[1];
       var calls = new int[2];
       int seats = variant.seats();
-      double[] start = new double[seats * seats];
-      double[] next = new double[seats * seats];
-      for (int i = 0; i < start.length; i++) {
+      int length = seats * (seats + (variant == Variant.JPML_4P ? 1 : 0));
+      double[] start = new double[length];
+      double[] next = new double[length];
+      for (int i = 0; i < seats * seats; i++) {
         start[i] = 1. / seats;
         next[i] = i % seats == 0 ? .6 : .4 / (seats - 1);
       }

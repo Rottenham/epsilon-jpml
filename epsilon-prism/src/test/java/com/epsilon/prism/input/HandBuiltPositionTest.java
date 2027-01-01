@@ -368,7 +368,7 @@ public class HandBuiltPositionTest {
     assertTrue(waitMask != 0L, "the riichi discard leaves a tenpai hand");
     WaitScoring waits = new WaitScoring(TENHOU_3P);
     waits.score(after, waitMask, tiles, o, PublicSeatFacts.seatWindTile(o, 0), RiichiState.RIICHI);
-    WaitProjection projection = new WaitProjection(r.format.generation().utility);
+    WaitProjection projection = new WaitProjection(r.format.utility());
     projection.load(o);
     projection.project(waits, Stance.RIICHI, true, false, tiles, waitMask);
     assertEquals(

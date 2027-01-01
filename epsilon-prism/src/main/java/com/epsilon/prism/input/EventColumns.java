@@ -137,7 +137,7 @@ final class EventColumns {
       relation[to + tileAttribute] = id;
       relation[to + ownerAttribute] = seat;
       if (type == PublicEvent.DISCARD) {
-        category[at + aka] = flag(events.aka(e));
+        category[at + aka] = flag(row.akaDora && events.aka(e));
         category[at + tsumogiri] = flag(events.tsumogiri(e));
         category[at + declaration] = flag(declared == e);
         category[at + discardIndex] = (byte) Ids.index(events.discardIndex(e), discards);
@@ -167,7 +167,7 @@ final class EventColumns {
     if (meld.source() != Meld.RelativeSource.NONE) {
       category[at + source] = (byte) (meld.source().seat(who, seats) + 1);
     }
-    category[at + akaSource] = id(akaSources, meld.aka());
+    category[at + akaSource] = id(akaSources, (row.akaDora ? meld : meld.plain()).aka());
   }
 
   private static byte flag(boolean value) {

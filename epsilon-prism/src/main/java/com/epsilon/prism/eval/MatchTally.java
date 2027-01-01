@@ -26,6 +26,9 @@ final class MatchTally implements WallSink {
   /** 打ち手ごと・順位ごとの席の数。 */
   private final long[][] places;
 
+  /** 打ち手ごとの、点の和。 */
+  private final double[] totals = new double[2];
+
   private final PlayStats play = new PlayStats(2);
   private int finished;
   private volatile boolean stopped;
@@ -46,9 +49,13 @@ final class MatchTally implements WallSink {
   public synchronized boolean accept(long wall, int[][] scores, PlayStats[] stats) {
     int seats = plan.variant().seats();
     int[][] taken = new int[2][seats];
+    double[] earned = new double[2];
+    double[] gamePoints = new double[seats];
     for (int game = 0; game < scores.length; game++) {
+      plan.points(scores[game], gamePoints);
       for (int seat = 0; seat < seats; seat++) {
         taken[playerOfSeat[game][seat]][Placement.rank(scores[game], seat)]++;
+        earned[playerOfSeat[game][seat]] += gamePoints[seat];
       }
       play.add(stats[game]);
     }
@@ -56,10 +63,11 @@ final class MatchTally implements WallSink {
     for (int place = 0; place < seats; place++) {
       double gap = share(taken, 0, place) - share(taken, 1, place);
       rank[index] += (place + 1) * gap;
-      if (plan.scored()) points[index] += plan.points().get(place) * gap;
       places[0][place] += taken[0][place];
       places[1][place] += taken[1][place];
     }
+    points[index] = earned[0] / seatGames(0) - earned[1] / seatGames(1);
+    for (int player = 0; player < 2; player++) totals[player] += earned[player];
     finished++;
     if (reports(finished) != reports(finished - 1)) {
       log.info("Match progress: walls={}/{}", finished, plan.walls());
@@ -69,7 +77,12 @@ final class MatchTally implements WallSink {
 
   /** 1 つの牌山で、打ち手の席がその順位だった割合。 */
   private double share(int[][] taken, int player, int place) {
-    return (double) taken[player][place] / (plan.gamesPerWall() * plan.split().seatsOf(player));
+    return (double) taken[player][place] / seatGames(player);
+  }
+
+  /** 1 つの牌山で、打ち手が座る席の延べ数。 */
+  private int seatGames(int player) {
+    return plan.gamesPerWall() * plan.split().seatsOf(player);
   }
 
   private long reports(int walls) {
@@ -95,13 +108,12 @@ final class MatchTally implements WallSink {
     long seats = 0;
     for (long count : places[player]) seats += count;
     double[] shares = new double[places[player].length];
-    double meanRank = 0, meanPoints = 0;
+    double meanRank = 0;
     for (int place = 0; place < shares.length; place++) {
       shares[place] = (double) places[player][place] / seats;
       meanRank += (place + 1) * shares[place];
-      if (plan.scored()) meanPoints += plan.points().get(place) * shares[place];
     }
-    return new MatchResult.Side(meanRank, meanPoints, shares, play.rates(player));
+    return new MatchResult.Side(meanRank, totals[player] / seats, shares, play.rates(player));
   }
 
   private static MatchResult.Gap gap(double[] walls) {

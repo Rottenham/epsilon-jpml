@@ -2,6 +2,7 @@ package com.epsilon.prism.input;
 
 import com.epsilon.agent.observe.codec.SchemaDigest;
 import com.epsilon.mahjong.action.Action;
+import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.rules.VariantScoped;
 import com.epsilon.mahjong.rules.Vocabulary;
@@ -134,6 +135,14 @@ public final class InputFormat {
 
   public InputGeneration generation() {
     return generation;
+  }
+
+  /**
+   * 和了で半荘が終わるときの効用の列に書く効用。連盟では素点も効くので {@link RankUtility#JPML}。フィンガープリントには、天鳳の重みを
+   * 読めるように世代の効用を書く。
+   */
+  public RankUtility utility() {
+    return variant == Variant.JPML_4P ? RankUtility.JPML : generation.utility;
   }
 
   /** 同じ牌の手出しとツモ切りを、別の遷移を持つ別の手として扱うなら true。 */
@@ -280,14 +289,14 @@ public final class InputFormat {
    * 配布済みの四人打ちの V2 と同じ記述を作るなら true。その記述は、牌の並び・並べ替える色・効用の値を省く。
    */
   private boolean publishedDescription() {
-    return variant == Variant.TENHOU_4P && generation == InputGeneration.V2;
+    return InputSchema.layout(variant) == Variant.TENHOU_4P && generation == InputGeneration.V2;
   }
 
   private SchemaDigest digest() {
     SchemaDigest digest =
         SchemaDigest.named(
-            switch (variant) {
-              case TENHOU_4P -> "epsilon-prism-v2-input";
+            switch (InputSchema.layout(variant)) {
+              case TENHOU_4P, JPML_4P -> "epsilon-prism-v2-input";
               case TENHOU_3P -> "epsilon-prism-3p-input";
             });
     Map<Class<?>, Vocabulary<?>> valueTypes = new LinkedHashMap<>();

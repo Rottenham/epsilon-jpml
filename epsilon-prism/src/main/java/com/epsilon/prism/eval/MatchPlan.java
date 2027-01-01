@@ -6,6 +6,8 @@ import com.epsilon.agent.eval.Split;
 import com.epsilon.agent.eval.WallSet;
 import com.epsilon.agent.policy.Policy;
 import com.epsilon.mahjong.engine.DrawOrder;
+import com.epsilon.mahjong.rules.JpmlScore;
+import com.epsilon.mahjong.rules.Placement;
 import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.Variant;
 import java.util.List;
@@ -17,7 +19,7 @@ import java.util.List;
  * @param seed 牌山の種
  * @param firstWall 最初の牌山の番号
  * @param walls 牌山の数（2 以上）
- * @param points 1 位から順に並べた、順位の点。空なら順位だけを比べる
+ * @param points 1 位から順に並べた、順位の点。空なら順位だけを比べる。連盟のルールではいつも空で、最終得点（{@link JpmlScore}）を比べる
  */
 public record MatchPlan(
     Variant variant, Split split, long seed, long firstWall, int walls, List<Double> points) {
@@ -35,15 +37,29 @@ public record MatchPlan(
               + "+"
               + walls);
     }
+    if (variant == Variant.JPML_4P && !points.isEmpty()) {
+      throw new IllegalArgumentException("JPML matches count the official final points");
+    }
     if (!points.isEmpty() && points.size() != variant.seats()) {
       throw new IllegalArgumentException(
           "Expected points for " + variant.seats() + " places, found " + points.size());
     }
   }
 
-  /** 順位の点を決めてあるか。 */
+  /** 点も比べるか。 */
   public boolean scored() {
-    return !points.isEmpty();
+    return variant == Variant.JPML_4P || !points.isEmpty();
+  }
+
+  /** 半荘の最終の点から、席ごとの比べる点を書く。点を比べないときは 0 を書く。 */
+  void points(int[] scores, double[] out) {
+    if (variant == Variant.JPML_4P) {
+      JpmlScore.points(seat -> scores[seat], out);
+      return;
+    }
+    for (int seat = 0; seat < out.length; seat++) {
+      out[seat] = scored() ? points.get(Placement.rank(scores, seat)) : 0;
+    }
   }
 
   /** 牌山 1 つで打つ半荘の数。 */

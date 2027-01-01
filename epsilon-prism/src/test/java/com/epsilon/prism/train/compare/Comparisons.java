@@ -22,8 +22,20 @@ public final class Comparisons {
     var finishes = new byte[Finish.QUESTIONS * actions];
     for (int i = 0; i < finishes.length; i++) finishes[i] = (byte) random.nextInt(8);
     Kind kind = Kind.values()[id % Kind.values().length];
+    // 効用を持つ比較と持たない比較を混ぜる。
+    var values = new float[id % 3 == 0 ? actions : 0];
+    for (int i = 0; i < values.length; i++) values[i] = (float) random.nextDouble();
     return new Comparison(
-        observation, actions + 1, id % 100, kind, id % 4, 1 + id / 100f, compared, ranks, finishes);
+        observation,
+        actions + 1,
+        id % 100,
+        kind,
+        id % 4,
+        1 + id / 100f,
+        compared,
+        ranks,
+        values,
+        finishes);
   }
 
   /** 全ての欄が同じ事を確かめる。 */
@@ -36,6 +48,7 @@ public final class Comparisons {
     assertEquals(actual.multiplier(), expected.multiplier());
     assertEquals(actual.actions(), expected.actions());
     assertEquals(actual.ranks(), expected.ranks());
+    assertEquals(actual.values(), expected.values());
     assertEquals(actual.finishes(), expected.finishes());
   }
 }

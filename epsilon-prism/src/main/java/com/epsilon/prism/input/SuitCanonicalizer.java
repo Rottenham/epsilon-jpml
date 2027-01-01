@@ -63,6 +63,9 @@ public final class SuitCanonicalizer {
   private final TileOrder[][] orders = new TileOrder[SUITS][SUITS];
   private TileOrder tileOrder;
 
+  /** 赤を数えるルールか。数えないルール（連盟）では、赤で色の順を決めない。 */
+  private boolean redCounted;
+
   /** 色の順が決まったときの物理牌、正準の牌、入力トークンの対応。 */
   static final class TileOrder {
     private final int[] canonical = new int[Tiles.KINDS];
@@ -131,7 +134,8 @@ public final class SuitCanonicalizer {
     this.events = events;
     deepKeys = false;
     physicalTie = false;
-    int handAka = o.handAkaMask();
+    redCounted = tiles.redKinds() != 0;
+    int handAka = redCounted ? o.handAkaMask() : 0;
     for (int suit = 0; suit < SUITS; suit++) {
       long total = 0;
       long counts = 0;
@@ -250,7 +254,7 @@ public final class SuitCanonicalizer {
             (long) code << (INDICATOR_BITS * (Limits.MAX_INDICATORS - 1 - index) + 1);
       }
     }
-    int indicatorAka = observation.indicatorAkaMask();
+    int indicatorAka = redCounted ? observation.indicatorAkaMask() : 0;
     for (int suit = 0; suit < SUITS; suit++) {
       if ((indicatorAka >>> suit & 1) != 0) {
         indicatorKey[suit] |= 1L;

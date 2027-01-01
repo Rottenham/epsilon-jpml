@@ -7,6 +7,7 @@ import com.epsilon.agent.policy.PolicyOptions;
 import com.epsilon.agent.settings.Settings;
 import com.epsilon.base.torch.Torch;
 import com.epsilon.mahjong.rules.RankReward;
+import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.RewardUnit;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.TableWalk;
@@ -54,12 +55,13 @@ public record SmallModel(Variant variant, PrismShape shape) {
   }
 
   public ModelHeader header() {
-    List<Double> points =
+    var reward =
         switch (variant) {
-          case TENHOU_4P -> List.of(90., 45., 0., -135.);
-          case TENHOU_3P -> List.of(90., 0., -135.);
+          case TENHOU_4P ->
+              new RankReward(RewardUnit.TENHOU_PT, 135, List.of(90., 45., 0., -135.));
+          case TENHOU_3P -> new RankReward(RewardUnit.TENHOU_PT, 135, List.of(90., 0., -135.));
+          case JPML_4P -> RankUtility.JPML.reward(variant);
         };
-    var reward = new RankReward(RewardUnit.TENHOU_PT, 135, points);
     return new ModelHeader(shape.format(variant), shape, reward);
   }
 

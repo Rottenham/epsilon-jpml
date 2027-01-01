@@ -3,6 +3,7 @@ package com.epsilon.prism.train.learn;
 import ai.djl.ndarray.NDManager;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.agent.runtime.PinnedUploads;
+import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.Limits;
 import com.epsilon.prism.input.BatchPlan;
 import com.epsilon.prism.input.HostBatch;
@@ -136,10 +137,16 @@ final class TrainingInputs implements AutoCloseable {
 
   private void check(Comparison row, float weight, int id) {
     if (row.ranks().length != format.seats() * row.actions().length
+        || (format.variant() == Variant.JPML_4P) != (row.values().length > 0)
         || !(weight >= 0)
         || !(row.multiplier() >= 0)
         || !Float.isFinite(weight * row.multiplier())) {
       throw new IllegalArgumentException("Invalid targets or weights at comparison " + id);
+    }
+    for (float value : row.values()) {
+      if (!Float.isFinite(value)) {
+        throw new IllegalArgumentException("Invalid utility " + value + " at comparison " + id);
+      }
     }
     long used = 0;
     for (int action : row.actions()) {

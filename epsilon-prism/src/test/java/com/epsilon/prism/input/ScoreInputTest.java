@@ -40,7 +40,11 @@ public class ScoreInputTest {
     variant = format.variant();
     row = new RowEncoder(format);
     utility =
-        format.generation() == InputGeneration.V2 ? RankUtility.TENHOU : RankUtility.AVERAGE_RANK;
+        variant == Variant.JPML_4P
+            ? RankUtility.JPML
+            : format.generation() == InputGeneration.V2
+                ? RankUtility.TENHOU
+                : RankUtility.AVERAGE_RANK;
   }
 
   /** 首位でオーラスを迎えた子の聴牌と、その待ちで直後にロンした手を比べる。 */
@@ -49,7 +53,9 @@ public class ScoreInputTest {
     int[] points =
         variant == TENHOU_3P
             ? new int[] {55_000, 25_000, 25_000}
-            : new int[] {40_000, 20_000, 20_000, 20_000};
+            : variant == Variant.JPML_4P
+                ? new int[] {60_000, 20_000, 20_000, 20_000}
+                : new int[] {40_000, 20_000, 20_000, 20_000};
     var wall =
         Scenes.at(variant, variant.lastRound(), 0, 0, points)
             .hand(0, "123p456p789p11z56s")
@@ -60,11 +66,13 @@ public class ScoreInputTest {
     Observation turn = row.at(scene, 0);
     int discard = action(turn, Action.Type.DAHAI, Tiles.S8);
     int transition = row.column(discard, ActionColumn.FIRST_TRANSITION);
-    float first = (float) utility.value(variant, 0);
     assertEquals(row.discardExact(transition, DiscardExact.RON_ENDS), 1f);
     assertEquals(row.discardExact(transition, DiscardExact.TSUMO_ENDS), 1f);
-    assertEquals(row.discardExact(transition, DiscardExact.RON_UTILITY), first);
-    assertEquals(row.discardExact(transition, DiscardExact.TSUMO_UTILITY), first);
+    float first = row.discardExact(transition, DiscardExact.RON_UTILITY);
+    if (utility.rankOnly()) {
+      assertEquals(first, (float) utility.value(variant, 0));
+      assertEquals(row.discardExact(transition, DiscardExact.TSUMO_UTILITY), first);
+    }
 
     scene.play("0:DAHAI_TSUMOGIRI(8s)");
     scene.stepTo(1, EngineDecisionKind.TURN);
@@ -118,9 +126,11 @@ public class ScoreInputTest {
     assertEquals(row.winExact(action, WinExact.ENDS), next.gameOver() ? 1f : 0f);
     assertEquals(
         row.winExact(action, WinExact.RENCHAN), !next.gameOver() && o.dealer() == 0 ? 1f : 0f);
+    var values = new double[variant.seats()];
+    utility.finalValues(next, values);
     assertEquals(
         row.winExact(action, WinExact.UTILITY),
-        next.gameOver() ? (float) utility.value(variant, rank) : 0f);
+        next.gameOver() ? (float) values[o.observer()] : 0f);
     for (int place = 0; place < variant.seats(); place++) {
       assertEquals(row.winExact(action, RANKS.get(place)), rank == place ? 1f : 0f);
     }

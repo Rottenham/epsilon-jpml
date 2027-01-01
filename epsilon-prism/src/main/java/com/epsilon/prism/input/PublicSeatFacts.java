@@ -80,7 +80,7 @@ public final class PublicSeatFacts {
       for (int tile = 0, size = meld.size(); tile < size; tile++) {
         dora += tiles.dora(meld.tile(tile));
       }
-      dora += meld.red() ? 1 : 0;
+      dora += meld.red() && tiles.redKinds() != 0 ? 1 : 0;
     }
     yakuhaiHan[seat] = sets.yakuhaiHan(seatWind, roundWind);
     openDora[seat] = dora;

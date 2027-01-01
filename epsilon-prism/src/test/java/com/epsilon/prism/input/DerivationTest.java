@@ -18,6 +18,7 @@ import com.epsilon.mahjong.engine.EngineDecisionKind;
 import com.epsilon.mahjong.engine.RuleWorkspace;
 import com.epsilon.mahjong.engine.SeatView;
 import com.epsilon.mahjong.engine.TurnEvent;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.HandScorer;
 import com.epsilon.mahjong.score.RiichiState;
@@ -297,13 +298,14 @@ public class DerivationTest {
       assertEquals(mine.redFives(), engineHand.redFives(), where + " red");
       assertEquals(mine.nuki(), engineHand.nuki(), where + " nuki");
       int dora =
-          Long.bitCount(engineHand.redFives()) + engineHand.nuki() * (1 + tiles.dora(Tiles.PEI));
+          (variant.has(RuleFlag.AKA_DORA) ? Long.bitCount(engineHand.redFives()) : 0)
+              + engineHand.nuki() * (1 + tiles.dora(Tiles.PEI));
       for (int kind = 0; kind < Tiles.KINDS; kind++) {
         dora += engineHand.hand().count(kind) * tiles.dora(kind);
       }
       for (int meld = 0; meld < engineHand.meldCount(); meld++) {
         Meld m = engineHand.meld(meld);
-        dora += m.red() ? 1 : 0;
+        dora += m.red() && variant.has(RuleFlag.AKA_DORA) ? 1 : 0;
         for (int tile = 0; tile < m.size(); tile++) {
           dora += tiles.dora(m.tile(tile));
         }

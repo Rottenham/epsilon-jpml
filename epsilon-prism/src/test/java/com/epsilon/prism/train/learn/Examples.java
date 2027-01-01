@@ -74,6 +74,9 @@ final class Examples {
       ranks[i * seats + (i == 0 ? 0 : seats - 1)] = 1;
       Arrays.fill(finishes, i * Finish.QUESTIONS, (i + 1) * Finish.QUESTIONS, (byte) (i % 2));
     }
+    // 連盟の教師には、順位の効用と同じ大きさの最終得点を付ける。
+    var values = new float[view.variant() == Variant.JPML_4P ? actions.length : 0];
+    for (int i = 0; i < values.length; i++) values[i] = i == 0 ? 1 : -1;
     return new Comparison(
         words,
         view.legalActions(),
@@ -83,6 +86,7 @@ final class Examples {
         1,
         actions,
         ranks,
+        values,
         finishes);
   }
 

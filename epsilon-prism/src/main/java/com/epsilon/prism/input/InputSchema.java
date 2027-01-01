@@ -44,10 +44,17 @@ public final class InputSchema {
   /** 牌のトークンに段階で書く確率の刻みの数（確率 1 がこの段階になる）。 */
   static final int PROBABILITY_LEVELS = 128;
 
+  /**
+   * 列の幅と語彙を決めるルール。連盟は天鳳の四人打ちと同じ並びにして、どちらのルールで学んだ重みも読めるようにする。使わない値の列は 0 のまま。
+   */
+  static Variant layout(Variant variant) {
+    return variant == Variant.JPML_4P ? Variant.TENHOU_4P : variant;
+  }
+
   /** イベントの位置の数値を割る数。{@link InputFormat#maxEvents} 以上。 */
   static int eventCapacity(Variant variant) {
     return switch (variant) {
-      case TENHOU_4P -> 128;
+      case TENHOU_4P, JPML_4P -> 128;
       case TENHOU_3P -> 96;
     };
   }
@@ -178,7 +185,7 @@ public final class InputSchema {
 
     @Override
     public boolean in(Variant variant) {
-      return variant.aborts(draw);
+      return layout(variant).aborts(draw);
     }
   }
 
@@ -272,7 +279,7 @@ public final class InputSchema {
         v -> oneOf(Wind.class, v),
         (r, c) -> c.value(0, Wind.ofTile(r.observation.roundWindTile()))),
     /** 局（東 1 局 = 1 … 西場の最後の局）。 */
-    KYOKU(v -> FieldSpec.ids(v.finalRound() + 1), (r, c) -> c.id(0, r.observation.kyoku())),
+    KYOKU(v -> FieldSpec.ids(layout(v).finalRound() + 1), (r, c) -> c.id(0, r.observation.kyoku())),
     /** 本場（{@link InputSchema#STICK_SATURATION} 以上はまとめる。厳密な値はラダーと待ちの射影が使う）。 */
     HONBA(
         v -> FieldSpec.count(STICK_SATURATION),
@@ -321,7 +328,8 @@ public final class InputSchema {
         v -> FieldSpec.ids(TileTokens.of(v).count()),
         (r, c) -> c.id(0, r.token(r.observation.lastEventTile()))),
     /** 直前のイベントの牌が赤。 */
-    LAST_EVENT_AKA(v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.observation.lastEventAka())),
+    LAST_EVENT_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.akaDora && r.observation.lastEventAka())),
     /** 直前のツモが嶺上。 */
     LAST_EVENT_RINSHAN(
         v -> FieldSpec.flag(), (r, c) -> c.flag(0, r.observation.lastEventRinshan())),
@@ -441,7 +449,8 @@ public final class InputSchema {
             c.count(token, r.tiles.hand(r.physicalOf[token]));
         }),
     /** 自分の手に赤がある。 */
-    HAND_AKA(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.handRed())),
+    HAND_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.handRed() & r.tiles.redKinds())),
     /**
      * 今ツモった牌の種類。局のフィールドにある直前のイベント（自分のツモ）の牌と同じ事実だが、手出しとツモ切りを牌のトークンから直接
      * 読めるように重ねて置く。
@@ -471,7 +480,8 @@ public final class InputSchema {
                 r.tiles.dora(r.physicalOf[token]) + (token == r.tokens.nukiDoraToken() ? 1 : 0));
         }),
     /** この種類の赤がまだ見えていない（河・副露・ドラ表示・自分の手のどれにも出ていない）。ドラ表示の赤はこのフィールドだけが持つ。 */
-    UNSEEN_AKA(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.unseenRed())),
+    UNSEEN_AKA(
+        v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.tiles.unseenRed() & r.tiles.redKinds())),
     /** 自分の河にある。 */
     OWN_RIVER(v -> FieldSpec.flag(), (r, c) -> c.flags(r, r.safety.river(0))),
     /** 各相手に対する安全度。 */

@@ -66,8 +66,8 @@ public final class KernelDeclaration {
     if (header.shape().hidden() != HIDDEN) throw unsupported(header, "hidden=" + HIDDEN);
     switch (header.shape()) {
       case PrismShape.V2 v2 -> {
-        if (variant != Variant.TENHOU_4P || v2.depth() != 2) {
-          throw unsupported(header, "TENHOU_4P with depth=2");
+        if (variant == Variant.TENHOU_3P || v2.depth() != 2) {
+          throw unsupported(header, "TENHOU_4P or JPML_4P with depth=2");
         }
       }
       case PrismShape.V3 v3 -> {

@@ -67,6 +67,12 @@ public class MoveChooserTest {
           assertEquals(values[win], first ? -1f : 2f);
         }
         int chosen = chooser.choose(observation, values, AgariMode.CERTIFIED);
+        if (variant == Variant.JPML_4P) {
+          // 素点も効くので、順位が決まった和了でもネットワークの価値のまま選ぶ。
+          assertEquals(chosen, first ? discard : win);
+          assertEquals(values[win], first ? -1f : 2f);
+          continue;
+        }
         assertEquals(chosen, first ? win : discard);
         assertEquals(values[win], first ? Math.nextUp(1f) : Math.nextDown(0f));
       }
@@ -80,6 +86,10 @@ public class MoveChooserTest {
               first
                   ? new int[] {40_000, 20_000, 20_000, 20_000}
                   : new int[] {1_000, 39_000, 30_000, 30_000};
+          case JPML_4P ->
+              first
+                  ? new int[] {60_000, 20_000, 20_000, 20_000}
+                  : new int[] {1_000, 49_000, 35_000, 35_000};
           case TENHOU_3P ->
               first ? new int[] {55_000, 25_000, 25_000} : new int[] {1_000, 60_000, 44_000};
         };

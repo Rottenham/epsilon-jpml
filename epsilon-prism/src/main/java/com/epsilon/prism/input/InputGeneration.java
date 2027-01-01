@@ -21,7 +21,7 @@ public enum InputGeneration {
    */
   V4(RankUtility.AVERAGE_RANK);
 
-  /** 和了で半荘が終わるときの効用の列に書く効用。学んだ報酬には依らない。 */
+  /** 天鳳のルールで、和了で半荘が終わるときの効用の列に書く効用。学んだ報酬には依らない。 */
   final RankUtility utility;
 
   InputGeneration(RankUtility utility) {

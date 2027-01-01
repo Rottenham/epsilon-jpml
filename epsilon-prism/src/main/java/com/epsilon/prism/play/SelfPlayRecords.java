@@ -12,6 +12,7 @@ import com.epsilon.base.io.AtomicFiles;
 import com.epsilon.mahjong.engine.DrawOrder;
 import com.epsilon.mahjong.engine.FullView;
 import com.epsilon.mahjong.engine.RoundEnd;
+import com.epsilon.mahjong.io.mjai.MjaiCodec;
 import com.epsilon.mahjong.io.tenhou.TenhouXml;
 import com.epsilon.mahjong.record.GameRecorder;
 import com.epsilon.mahjong.record.RecordedGame;
@@ -35,7 +36,7 @@ import java.util.stream.LongStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * 自己対局の半荘を、天鳳の牌譜の XML（gzip）に 1 半荘 1 ファイルで書く。手は各席の方策の分布から引くので、ネットワークの席は価値が最も
+ * 自己対局の半荘を、天鳳の牌譜の XML（gzip。天鳳の牌譜に書けない連盟のルールでは mjai の牌譜）に 1 半荘 1 ファイルで書く。手は各席の方策の分布から引くので、ネットワークの席は価値が最も
  * 高い手を打つ。
  *
  * <p>候補の席は、半荘の番号を席の数で割った余りの席から順に続き、残りの席には相手が座る。牌山は種と半荘の番号だけで決まる。ファイルの名前と
@@ -45,6 +46,9 @@ public final class SelfPlayRecords {
 
   /** 書いたファイルの名前の末尾。 */
   public static final String SUFFIX = ".xml.gz";
+
+  /** 連盟のルールで書いたファイルの名前の末尾。 */
+  public static final String MJAI_SUFFIX = ".mjson.gz";
 
   /**
    * 書いた結果。
@@ -178,11 +182,13 @@ public final class SelfPlayRecords {
         names[seat] = lineup.at(gameId, seat).label();
       }
       String id = Long.toString(gameId);
+      boolean mjai = variant == Variant.JPML_4P;
+      var source = mjai ? RecordedGame.Source.MJAI : RecordedGame.Source.TENHOU;
       RecordedGame game =
-          recorder.gameEnded(
-              last, new RecordedGame.Meta(id, RecordedGame.Source.TENHOU, Arrays.asList(names)));
+          recorder.gameEnded(last, new RecordedGame.Meta(id, source, Arrays.asList(names)));
       try {
-        save(out.resolve(id + SUFFIX), TenhouXml.write(game));
+        if (mjai) save(out.resolve(id + MJAI_SUFFIX), MjaiCodec.write(game));
+        else save(out.resolve(id + SUFFIX), TenhouXml.write(game));
       } catch (IOException failure) {
         throw new UncheckedIOException("Cannot write game " + id, failure);
       }
@@ -197,12 +203,12 @@ public final class SelfPlayRecords {
       return recorder;
     }
 
-    private static void save(Path file, String xml) throws IOException {
+    private static void save(Path file, String record) throws IOException {
       // 同じ場所に書くほかの卓やプロセスと、書きかけのファイルを取り合わない。
       Path temporary = AtomicFiles.createTemporary(file);
       try {
         try (OutputStream stream = new GZIPOutputStream(Files.newOutputStream(temporary))) {
-          stream.write(xml.getBytes(StandardCharsets.UTF_8));
+          stream.write(record.getBytes(StandardCharsets.UTF_8));
         }
         Files.move(
             temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

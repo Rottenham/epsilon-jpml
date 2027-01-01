@@ -2,8 +2,8 @@ package com.epsilon.prism.train.rank;
 
 import com.epsilon.grp.GrpCheckpoint;
 import com.epsilon.grp.GrpNetwork;
+import com.epsilon.grp.GrpOutcomes;
 import com.epsilon.grp.GrpWorkspace;
-import com.epsilon.grp.RankPermutations;
 import com.epsilon.grp.train.GameRecord;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
@@ -18,30 +18,34 @@ public final class GrpEnsemble implements FinalRanks {
 
   private final List<GrpNetwork> networks;
   private final Variant variant;
-  private final RankPermutations order;
   private final ThreadLocal<Work> work;
 
   /** 1 スレッド分の作業領域。使い終えた見込みと一緒に捨てられるよう、見込みを指さない。 */
   private static final class Work {
     final List<GrpWorkspace> workspaces;
-    final double[] permutations;
+    final GrpOutcomes outcomes;
+    final double[] probabilities;
     final double[] ranks;
+    final double[] scores;
+    final double[] values;
 
-    Work(List<GrpNetwork> networks, RankPermutations order) {
+    Work(List<GrpNetwork> networks, Variant variant) {
       workspaces = networks.stream().map(network -> GrpWorkspace.of(network.shape())).toList();
-      permutations = new double[order.count()];
-      int seats = order.variant().seats();
+      outcomes = GrpOutcomes.of(variant);
+      probabilities = new double[outcomes.count()];
+      int seats = variant.seats();
       ranks = new double[seats * seats];
+      scores = new double[seats];
+      values = new double[seats];
     }
   }
 
   public GrpEnsemble(List<GrpNetwork> networks) {
     this.networks = List.copyOf(networks);
-    variant = networks.getFirst().variant();
-    RankPermutations permutations = RankPermutations.of(variant);
-    order = permutations;
+    Variant rules = networks.getFirst().variant();
+    variant = rules;
     List<GrpNetwork> shared = this.networks;
-    work = ThreadLocal.withInitial(() -> new Work(shared, permutations));
+    work = ThreadLocal.withInitial(() -> new Work(shared, rules));
   }
 
   /** directory の中にある、モデルごとのチェックポイントを全て読む。 */
@@ -75,15 +79,20 @@ public final class GrpEnsemble implements FinalRanks {
   public double[] ranks(TableState next) {
     Work work = this.work.get();
     var result = new double[work.ranks.length];
+    var mean = new double[work.values.length];
     for (int k = 0; k < networks.size(); k++) {
-      networks.get(k).permutations(next, work.workspaces.get(k), work.permutations);
-      order.marginals(work.permutations, next.dealer(), work.ranks);
+      networks.get(k).permutations(next, work.workspaces.get(k), work.probabilities);
+      work.outcomes.marginals(work.probabilities, next.dealer(), work.ranks);
       for (int i = 0; i < result.length; i++) result[i] += work.ranks[i] / networks.size();
+      if (variant != Variant.JPML_4P) continue;
+      networks.get(k).expectedScores(work.workspaces.get(k), work.scores);
+      work.outcomes.jpmlUtility(work.probabilities, next.dealer(), work.scores, work.values);
+      for (int i = 0; i < mean.length; i++) mean[i] += work.values[i] / networks.size();
     }
-    return result;
+    return variant == Variant.JPML_4P ? FinalRanks.withValues(result, mean) : result;
   }
 
-  /** 半荘の途中の局末ごとに、実際の順位の並びに付けた確率の対数を取り、符号を替えて足した物。 */
+  /** 半荘の途中の局末ごとに、実際の結果に付けた確率の対数を取り、符号を替えて足した物。 */
   double loss(GameRecord game) {
     Work work = this.work.get();
     double sum = 0;
@@ -92,8 +101,8 @@ public final class GrpEnsemble implements FinalRanks {
       for (int k = 0; k < networks.size(); k++) {
         networks
             .get(k)
-            .permutations(game.handEnds().get(end), work.workspaces.get(k), work.permutations);
-        probability += work.permutations[game.realizedPermutation(end)] / networks.size();
+            .permutations(game.handEnds().get(end), work.workspaces.get(k), work.probabilities);
+        probability += work.probabilities[game.realizedOutcome(end)] / networks.size();
       }
       sum -= Math.log(probability);
     }

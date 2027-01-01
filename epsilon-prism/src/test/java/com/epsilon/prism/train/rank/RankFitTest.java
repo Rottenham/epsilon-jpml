@@ -11,6 +11,8 @@ import com.epsilon.grp.train.GameCohort;
 import com.epsilon.grp.train.GameRecord;
 import com.epsilon.grp.train.GameRecordCodec;
 import com.epsilon.grp.train.GrpSlice;
+import com.epsilon.mahjong.rules.RankUtility;
+import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.util.SeedMixer;
 import com.epsilon.prism.train.run.TrainingRun;
@@ -115,7 +117,7 @@ public class RankFitTest {
 
   @DataProvider
   public static Object[][] variants() {
-    return new Object[][] {{Variant.TENHOU_4P, 24}, {Variant.TENHOU_3P, 6}};
+    return new Object[][] {{Variant.TENHOU_4P, 24}, {Variant.TENHOU_3P, 6}, {Variant.JPML_4P, 120}};
   }
 
   @Test(dataProvider = "variants")
@@ -136,6 +138,33 @@ public class RankFitTest {
     assertEquals(run.ranks().numbers(), List.of(0, 1));
     List<GameRecord> wild = games(variant, 6, 1000, WILD);
     assertTrue(loss(variant, 1, wild) < loss(variant, 0, wild) - .01);
+  }
+
+  /** 連盟の見込みの効用は、どの状態でも卓の最終得点の和（供託が残らなければ 0）に近い。 */
+  @Test
+  public void jpmlModelsAlsoPredictTheFinalPoints() throws IOException {
+    Variant variant = Variant.JPML_4P;
+    write(0, games(variant, 1, 2500, CALM));
+    assertTrue(fit(ranks(variant, quick())));
+    GrpEnsemble ranks = GrpEnsemble.read(run.ranks().path(0), variant);
+    double model = 0, flat = 0;
+    for (GameRecord game : games(variant, 3, 500, CALM)) {
+      var table = new TableState(variant);
+      game.handEnds().getLast().copyInto(table);
+      double[] expected = ranks.ranks(table);
+      assertEquals(expected.length, 20);
+      var actual = new double[4];
+      RankUtility.JPML.finalValues(variant, game.finalScores(), actual);
+      double sum = 0;
+      for (int seat = 0; seat < 4; seat++) {
+        double value = FinalRanks.utility(expected, seat, new double[4]);
+        model += Math.pow(value - actual[seat], 2);
+        flat += Math.pow(actual[seat], 2);
+        sum += value;
+      }
+      assertEquals(sum, 0, .1);
+    }
+    assertTrue(model < .5 * flat, model + " of " + flat);
   }
 
   @Test

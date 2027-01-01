@@ -37,8 +37,20 @@ public class InputFormatTest {
       assertSame(InputFormat.of(format.variant(), format.generation()), format);
     }
     assertEquals(
-        Arrays.stream(formats()).map(InputFormat::fingerprint).distinct().count(),
-        (long) variants().length * generations().length);
+        Arrays.stream(formats())
+            .filter(format -> format.variant() != Variant.JPML_4P)
+            .map(InputFormat::fingerprint)
+            .distinct()
+            .count(),
+        (variants().length - 1L) * generations().length);
+  }
+
+  /** 連盟の入力の並びは天鳳の四人打ちと同じで、どちらのルールで学んだ重みも読める。 */
+  @Test(dataProvider = "generations")
+  public void theJpmlColumnsAreThoseOfTenhou(InputGeneration generation) {
+    assertEquals(
+        InputFormat.of(Variant.JPML_4P, generation).description(),
+        InputFormat.of(Variant.TENHOU_4P, generation).description());
   }
 
   @Test(dataProvider = "formats")

@@ -14,6 +14,7 @@ import java.util.function.IntUnaryOperator;
  * @param multiplier 損失に掛ける倍率。結果を見て選んだ比較で、選ばれやすさの偏りを打ち消す
  * @param actions 打ち比べた合法手の番号。先頭が本筋で選んだ手
  * @param ranks 最終順位の確率 [手][順位] を 1 位から並べた列
+ * @param values 手ごとの効用の期待値。効用が順位だけで決まるルールでは空で、{@code ranks} から求める
  * @param finishes 局の終わり方 [手][問い]（{@link Finish}）を並べた列
  */
 public record Comparison(
@@ -25,13 +26,17 @@ public record Comparison(
     float multiplier,
     byte[] actions,
     float[] ranks,
+    float[] values,
     byte[] finishes) {
 
   /** {@link #writeFields} が書くバイト数。 */
-  static final int FIELDS = 13;
+  static final int FIELDS = 14;
 
   /** {@link #writeFields} の中の、手の数の位置。 */
   static final int ACTIONS = 8;
+
+  /** {@link #writeFields} の中の、手ごとの効用があるか（0 か 1）の位置。 */
+  static final int VALUED = 13;
 
   private static final Kind[] KINDS = Kind.values();
 
@@ -39,10 +44,35 @@ public record Comparison(
     if (actions.length < 2
         || actions.length > legal
         || ranks.length % actions.length != 0
+        || values.length != 0 && values.length != actions.length
         || finishes.length != Finish.QUESTIONS * actions.length) {
       throw new IllegalArgumentException(
           "Invalid comparison of " + actions.length + " actions out of " + legal);
     }
+  }
+
+  /** 効用が順位だけで決まるルールの比較。 */
+  public Comparison(
+      long[] observation,
+      int legal,
+      int events,
+      Kind kind,
+      int depth,
+      float multiplier,
+      byte[] actions,
+      float[] ranks,
+      byte[] finishes) {
+    this(
+        observation,
+        legal,
+        events,
+        kind,
+        depth,
+        multiplier,
+        actions,
+        ranks,
+        new float[0],
+        finishes);
   }
 
   /** 合法手 action を打ち比べたか。 */
@@ -62,11 +92,12 @@ public record Comparison(
     var moved = new byte[actions.length];
     for (int i = 0; i < moved.length; i++) moved[i] = (byte) place.applyAsInt(actions[i]);
     return new Comparison(
-        observation, legal, events, kind, depth, multiplier, moved, ranks, finishes);
+        observation, legal, events, kind, depth, multiplier, moved, ranks, values, finishes);
   }
 
   /** 打ち比べた i 番目の手の、効用の期待値。 */
   public double utility(int i, double[] utilities) {
+    if (values.length > 0) return values[i];
     double sum = 0;
     for (int rank = 0; rank < utilities.length; rank++) {
       sum += utilities[rank] * ranks[utilities.length * i + rank];
@@ -75,7 +106,7 @@ public record Comparison(
   }
 
   int bytes() {
-    return FIELDS + Long.BYTES * observation.length + resultBytes(actions.length, seats());
+    return FIELDS + Long.BYTES * observation.length + resultBytes(actions.length, seats(), values.length > 0);
   }
 
   int seats() {
@@ -83,8 +114,8 @@ public record Comparison(
   }
 
   /** 1 行の後ろに続く、手ごとの結果のバイト数。 */
-  static int resultBytes(int actions, int seats) {
-    return actions * (1 + Float.BYTES * seats + Finish.QUESTIONS);
+  static int resultBytes(int actions, int seats, boolean valued) {
+    return actions * (1 + Float.BYTES * (seats + (valued ? 1 : 0)) + Finish.QUESTIONS);
   }
 
   void writeFields(ByteBuffer out) {
@@ -94,12 +125,14 @@ public record Comparison(
         .put((byte) kind.ordinal())
         .put((byte) depth)
         .put((byte) actions.length)
-        .putFloat(multiplier);
+        .putFloat(multiplier)
+        .put((byte) (values.length > 0 ? 1 : 0));
   }
 
   void writeResults(ByteBuffer out) {
     out.put(actions);
     for (float probability : ranks) out.putFloat(probability);
+    for (float value : values) out.putFloat(value);
     out.put(finishes);
   }
 
@@ -112,13 +145,15 @@ public record Comparison(
     int depth = in.get();
     var actions = new byte[in.get()];
     float multiplier = in.getFloat();
+    var values = new float[in.get() * actions.length];
     for (int i = 0; i < observation.length; i++) observation[i] = in.getLong();
     in.get(actions);
     var ranks = new float[seats * actions.length];
     for (int i = 0; i < ranks.length; i++) ranks[i] = in.getFloat();
+    for (int i = 0; i < values.length; i++) values[i] = in.getFloat();
     var finishes = new byte[Finish.QUESTIONS * actions.length];
     in.get(finishes);
     return new Comparison(
-        observation, legal, events, kind, depth, multiplier, actions, ranks, finishes);
+        observation, legal, events, kind, depth, multiplier, actions, ranks, values, finishes);
   }
 }

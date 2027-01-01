@@ -8,7 +8,7 @@ import java.util.Locale;
  * 対戦の成績。
  *
  * @param rank 平均順位の差（候補 − 相手。負なら候補の方が上の順位）
- * @param points 順位の点の平均の差（候補 − 相手）。順位の点を決めていなければ null
+ * @param points 点の平均の差（候補 − 相手）。点を比べなければ null
  */
 public record MatchResult(MatchPlan plan, Side candidate, Side opponent, Gap rank, Gap points) {
 
@@ -18,7 +18,7 @@ public record MatchResult(MatchPlan plan, Side candidate, Side opponent, Gap ran
    * 1 つの打ち手の成績。
    *
    * @param rank 平均順位（1 が 1 位）
-   * @param points 順位の点の平均。順位の点を決めていなければ 0
+   * @param points 点の平均。点を比べなければ 0
    * @param places 順位ごとの割合
    * @param play 1 局あたりの和了・放銃・立直・副露・北抜きの率
    */

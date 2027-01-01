@@ -189,7 +189,11 @@ public final class CohortFile implements AutoCloseable {
       int start = rows.position();
       starts[i] = start;
       for (int k = 0; k < Comparison.FIELDS; k++) rows.put(in.get(k * size + i));
-      int bytes = Comparison.resultBytes(rows.get(start + Comparison.ACTIONS), seats);
+      int bytes =
+          Comparison.resultBytes(
+              rows.get(start + Comparison.ACTIONS),
+              seats,
+              rows.get(start + Comparison.VALUED) != 0);
       rows.position(rows.position() + Long.BYTES * words(in, i));
       rows.put(in.slice(result, bytes));
       result += bytes;

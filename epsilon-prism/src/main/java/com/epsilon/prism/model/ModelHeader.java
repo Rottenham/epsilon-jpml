@@ -10,6 +10,7 @@ import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * 保存したネットワークの model.json。形の名前と成分、入力の形式のフィンガープリント、学んだ順位の報酬を書く。
@@ -35,9 +36,17 @@ public record ModelHeader(InputFormat format, PrismShape shape, RankReward rewar
   private static final String V3 = "epsilon-prism-v3";
   private static final String V4 = "epsilon-prism-v4";
 
-  /** model.json の並び。 */
+  /**
+   * model.json の並び。
+   *
+   * @param variant 入力の形式が天鳳と同じで、フィンガープリントから決まらないルール（連盟）の名前。決まるルールでは null
+   */
   private record Json(
-      String architecture, String inputSchema, JsonObject shape, RankReward reward) {}
+      String architecture,
+      String inputSchema,
+      String variant,
+      JsonObject shape,
+      RankReward reward) {}
 
   /**
    * V2 と V3 の形の書き方。
@@ -75,7 +84,8 @@ public record ModelHeader(InputFormat format, PrismShape shape, RankReward rewar
 
   private Json json(String architecture, Record fields) {
     JsonObject saved = JSON.toJsonTree(fields).getAsJsonObject();
-    return new Json(architecture, format.fingerprint(), saved, reward);
+    String variant = format.variant() == Variant.JPML_4P ? format.variant().name() : null;
+    return new Json(architecture, format.fingerprint(), variant, saved, reward);
   }
 
   /**
@@ -91,7 +101,8 @@ public record ModelHeader(InputFormat format, PrismShape shape, RankReward rewar
     }
     try {
       PrismShape shape = shape(saved.architecture(), saved.shape());
-      return new ModelHeader(format(shape, saved.inputSchema()), shape, saved.reward());
+      return new ModelHeader(
+          format(shape, saved.inputSchema(), saved.variant()), shape, saved.reward());
     } catch (RuntimeException invalid) {
       // Gson は record のコンストラクターが拒んだ理由を例外の原因に入れる。
       String reason =
@@ -128,9 +139,11 @@ public record ModelHeader(InputFormat format, PrismShape shape, RankReward rewar
         typed.candidate());
   }
 
-  /** フィンガープリントの合うルールの、入力の形式を選ぶ。 */
-  private static InputFormat format(PrismShape shape, String fingerprint) {
-    for (Variant variant : Variant.values()) {
+  /** 書いてあるルールか、書いていなければフィンガープリントの合うルールの、入力の形式を選ぶ。 */
+  private static InputFormat format(PrismShape shape, String fingerprint, String stated) {
+    List<Variant> variants =
+        stated == null ? List.of(Variant.values()) : List.of(Variant.valueOf(stated));
+    for (Variant variant : variants) {
       InputFormat format = shape.format(variant);
       if (format.fingerprint().equals(fingerprint)) return format;
     }

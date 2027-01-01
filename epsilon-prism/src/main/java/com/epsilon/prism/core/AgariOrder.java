@@ -103,7 +103,8 @@ public final class AgariOrder {
       throw new IllegalArgumentException(
           "Variant mismatch: expected " + variant + " but found " + o.variant());
     }
-    if (o.wins() == 0) return Order.OPEN;
+    // 順序は順位だけで決まる配点でしか示せないので、素点も効く連盟では順序を付けない。
+    if (o.wins() == 0 || variant == Variant.JPML_4P) return Order.OPEN;
     Verdict verdict = verdict(o);
     if (verdict == Verdict.OPEN) return Order.OPEN;
     int win = 0;

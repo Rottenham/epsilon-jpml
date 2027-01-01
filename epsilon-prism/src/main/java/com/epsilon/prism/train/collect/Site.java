@@ -3,10 +3,12 @@ package com.epsilon.prism.train.collect;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.engine.Engine;
+import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.util.SeedMixer;
 import com.epsilon.prism.train.compare.Comparison;
 import com.epsilon.prism.train.compare.Finish;
 import com.epsilon.prism.train.compare.Kind;
+import com.epsilon.prism.train.rank.FinalRanks;
 
 /** 結果を待っている比較。打った手と、枝で試す手の結果を、選んだ順にそろえる。 */
 final class Site {
@@ -31,6 +33,7 @@ final class Site {
   private final double base;
   private final double offered;
   private final float[] ranks;
+  private final float[] values;
   private final byte[] finishes;
   private double[] clues;
   private double kept;
@@ -64,6 +67,7 @@ final class Site {
     pending = choice.picked().size();
     actions = new byte[pending];
     ranks = new float[o.variant().seats() * pending];
+    values = new float[o.variant() == Variant.JPML_4P ? pending : 0];
     finishes = new byte[Finish.QUESTIONS * pending];
     for (int i = 0; i < pending; i++) actions[i] = choice.picked().get(i).byteValue();
   }
@@ -73,17 +77,11 @@ final class Site {
     return base / (offered * kept);
   }
 
-  private double expected(double[] ranks, double[] utilities) {
-    double sum = 0;
-    for (int r = 0; r < utilities.length; r++)
-      sum += utilities[r] * ranks[utilities.length * seat + r];
-    return sum;
-  }
-
   /** 局の結果を見て、預かった局面から実際に枝を打つか決める。 */
   boolean open(SelfPlay play, Engine engine, HandHistory past, double[] start) {
     double[] utilities = play.progress.utilities;
-    double surprise = expected(past.ranks, utilities) - expected(start, utilities);
+    double surprise =
+        FinalRanks.utility(past.ranks, seat, utilities) - FinalRanks.utility(start, seat, utilities);
     var o = play.observation.bind(input, 0);
     play.inputs.read(o, kind, depth, play.hints);
     int exposed = 0;
@@ -114,6 +112,7 @@ final class Site {
     int seats = play.variant.seats();
     for (int r = 0; r < seats; r++)
       ranks[seats * candidate + r] = (float) past.ranks[seats * seat + r];
+    if (values.length > 0) values[candidate] = (float) past.ranks[seats * seats + seat];
     // 見送りの直後に自分がツモると、もう 13 枚の時の待ちを読めない。
     boolean carried =
         ready
@@ -130,7 +129,7 @@ final class Site {
     if (--pending > 0) return;
     var comparison =
         new Comparison(
-            input, legal, events, kind, depth, (float) multiplier(), actions, ranks, finishes);
+            input, legal, events, kind, depth, (float) multiplier(), actions, ranks, values, finishes);
     play.progress.add(new Collected(comparison, clues, cost));
     play.counts[kind.ordinal()]++;
   }

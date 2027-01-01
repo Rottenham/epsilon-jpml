@@ -8,6 +8,7 @@ import com.epsilon.mahjong.rules.RewardUnit;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.util.SeedMixer;
+import com.epsilon.prism.train.rank.FinalRanks;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 import java.util.List;
@@ -54,7 +55,10 @@ final class Tables {
         result[seats * seat + k] = next.rank(seat) == k ? chance : (1 - chance) / (seats - 1);
       }
     }
-    return result;
+    if (next.variant() != Variant.JPML_4P) return result;
+    double[] values = new double[seats];
+    for (int seat = 0; seat < seats; seat++) values[seat] = next.score(seat) / 30000. - 1;
+    return FinalRanks.withValues(result, values);
   }
 
   static LongStream walls(int count) {

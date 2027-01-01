@@ -48,7 +48,7 @@ public record Evaluate(
         int walls,
     @Key(doc = "Seed of the walls", value = "20261010") long seed,
     @Key(doc = "Number of the first wall", value = "0") @Range(min = 0) long firstWall,
-    @Key(doc = "Points of the places from first to last, compared as well when set", value = "[]")
+    @Key(doc = "Points of the places from first to last, compared as well when set (JPML always compares its final points)", value = "[]")
         List<Double> points,
     @Key(doc = "Inference devices and batches") InferenceSettings inference,
     @Key(doc = "Threads and concurrent games") TableSettings table)
@@ -65,11 +65,18 @@ public record Evaluate(
     return Outcome.ok(
         String.format(
             Locale.ROOT,
-            "walls=%d games=%d rank=%+.4f error=%.4f",
+            "walls=%d games=%d rank=%+.4f error=%.4f%s",
             walls,
             result.games(),
             result.rank().mean(),
-            result.rank().error()));
+            result.rank().error(),
+            result.points() == null
+                ? ""
+                : String.format(
+                    Locale.ROOT,
+                    " points=%+.3f pointsError=%.3f",
+                    result.points().mean(),
+                    result.points().error())));
   }
 
   private MatchPlan plan(Variant rules) {

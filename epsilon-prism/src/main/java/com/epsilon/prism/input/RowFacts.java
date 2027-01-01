@@ -53,6 +53,7 @@ final class RowFacts {
   private final boolean publicOrder;
   final boolean nuki;
   final boolean chi;
+  final boolean akaDora;
   final OpenSuit[] openSuits;
   final EventTable events;
   final TileCounts tiles;
@@ -96,6 +97,7 @@ final class RowFacts {
     publicOrder = schema.generation() == InputGeneration.V4;
     nuki = variant.has(RuleFlag.NUKI);
     chi = variant.has(RuleFlag.CHI);
+    akaDora = variant.has(RuleFlag.AKA_DORA);
     openSuits =
         tokens.movable(Tiles.Group.MAN)
             ? new OpenSuit[] {OpenSuit.FIRST, OpenSuit.SECOND, OpenSuit.THIRD}
@@ -105,8 +107,8 @@ final class RowFacts {
     seatFacts = new SeatFacts(variant);
     suits = new SuitCanonicalizer(variant);
     seats = schema.generation() == InputGeneration.V2 ? new PublicSeatFacts(variant) : null;
-    projection = new WaitProjection(schema.generation().utility);
-    wins = new WinFacts(schema.generation().utility);
+    projection = new WaitProjection(schema.utility());
+    wins = new WinFacts(schema.utility());
     safety = new TileSafety(seatCount);
     reading = schema.generation() == InputGeneration.V4 ? new ReadingFacts(seatCount) : null;
     ladder = new ScoreLadder(variant);

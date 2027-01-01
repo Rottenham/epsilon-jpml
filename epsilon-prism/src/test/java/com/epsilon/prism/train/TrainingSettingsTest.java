@@ -37,7 +37,7 @@ public class TrainingSettingsTest {
 
   @Test
   public void theDefaultsLearnTheAverageRank() {
-    for (Variant variant : Variant.values()) {
+    for (Variant variant : List.of(Variant.TENHOU_4P, Variant.TENHOU_3P)) {
       double[] utilities = read("variant = \"" + variant + "\"").reward().reward().utilities();
       double span = utilities[0] / RankUtility.AVERAGE_RANK.value(variant, 0);
       for (int rank = 0; rank < variant.seats(); rank++) {
@@ -45,6 +45,13 @@ public class TrainingSettingsTest {
         assertEquals(utilities[rank], wanted, 1e-12);
       }
     }
+  }
+
+  /** 連盟のルールは、いつも最終得点で学ぶ。 */
+  @Test
+  public void jpmlLearnsTheFinalPoints() {
+    RankReward reward = read("variant = \"JPML_4P\"").reward().reward();
+    assertEquals(reward, RankUtility.JPML.reward(Variant.JPML_4P));
   }
 
   /** 三人打ちは北を抜ける局面が多いので、打牌だけを選ぶ局面と同じ割合で打ち比べる。 */
@@ -83,6 +90,9 @@ public class TrainingSettingsTest {
     return new Object[][] {
       {"variant = \"TENHOU_3P\"\n[reward]\npoints = [1.5, 0.5, -0.5, -1.5]"},
       {"[reward]\npoints = [0.0, 0.0, 0.0, 0.0]"},
+      {"[reward]\nunit = \"JPML_PT\"\npoints = [8.0, 4.0, -4.0, -8.0]"},
+      {"variant = \"JPML_4P\"\n[reward]\npoints = [12.0, -1.0, -3.0, -8.0]"},
+      {"variant = \"JPML_4P\"\n[reward]\nunit = \"RANK\"\npoints = [1.5, 0.5, -0.5, -1.5]"},
       {"[reward]\npoints = [45.0, 5.0, -15.0, -35.0]"},
       {"[replay]\ncohort = 65537"},
       {"[network]\nffn = 100"},

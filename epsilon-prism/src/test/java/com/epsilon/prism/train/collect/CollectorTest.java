@@ -141,7 +141,9 @@ public class CollectorTest {
                   Files.delete(run.hold());
                 }
                 if (fake.read.size() == 1 && !run.comparisons().arrived().isEmpty()) {
-                  var shape = new GrpShape(variant, Set.of(GrpField.SCORE), 4, false);
+                  var shape = 
+                      new GrpShape(
+                          variant, Set.of(GrpField.SCORE), 4, false, variant == Variant.JPML_4P);
                   int size = GrpTensor.starts(shape)[GrpTensor.values().length];
                   var model = GrpNetwork.of(shape, new float[size]);
                   run.ranks().publish(0, new GrpEnsemble(List.of(model))::write);

@@ -21,6 +21,7 @@ public final class WinFacts {
 
   private final RankUtility utility;
   private int[] absolute = new int[0];
+  private double[] finalValues = new double[0];
   private boolean ends;
   private float endUtility;
   private int rank;
@@ -48,15 +49,22 @@ public final class WinFacts {
     Variant variant = o.variant();
     if (absolute.length != variant.seats()) {
       absolute = new int[variant.seats()];
+      finalValues = new double[variant.seats()];
     }
     ends = settlesGame(o, win, absolute);
     boolean dealer = o.dealer() == 0;
     rank = o.winRank(win, 0);
     points = absolute[o.observer()] - o.score(0);
-    endUtility = ends ? (float) utility.value(variant, rank) : 0f;
+    endUtility = ends ? (float) endUtility(o) : 0f;
     renchan = dealer && !ends;
     pao = o.winPao(win);
     uraEligible = o.winUraEligible(win);
+  }
+
+  private double endUtility(Observation o) {
+    if (utility.rankOnly()) return utility.value(o.variant(), rank);
+    utility.finalValues(o.variant(), absolute, finalValues);
+    return finalValues[o.observer()];
   }
 
   /** この和了で半荘が終わるか。 */

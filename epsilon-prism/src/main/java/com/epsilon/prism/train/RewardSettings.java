@@ -2,7 +2,9 @@ package com.epsilon.prism.train;
 
 import com.epsilon.agent.settings.Key;
 import com.epsilon.mahjong.rules.RankReward;
+import com.epsilon.mahjong.rules.RankUtility;
 import com.epsilon.mahjong.rules.RewardUnit;
+import com.epsilon.mahjong.rules.Variant;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -11,9 +13,11 @@ import java.util.stream.IntStream;
  *
  * <p>学習に使う効用は、配点から平均を引き、1 位と最下位の差を 5/3 にそろえた値。温度や損失の係数が、どの配点でも同じ大きさで効く。1 つの順位だけが平均から遠く離れた配点では、
  * その順位の絶対値が 1 を超えない所まで差を縮める。
+ *
+ * <p>JPML_PT の効用は配点からではなく、終局の点から {@link RankUtility#JPML} で決まる。配点は 2 人浮きの順位点で、表示にだけ使う。
  */
 public record RewardSettings(
-    @Key(doc = "配点の単位。TENHOU_PT は天鳳の段位 pt、RANK は順位（隣との差が 1 の配点だけ）、POINTS はそのほかの順位点", value = "RANK")
+    @Key(doc = "配点の単位。TENHOU_PT は天鳳の段位 pt、RANK は順位（隣との差が 1 の配点だけ）、POINTS はそのほかの順位点、JPML_PT は連盟の最終得点（素点と浮き沈みも効く）", value = "RANK")
         RewardUnit unit,
     @Key(doc = "1 位から並べた配点。平均を引いてから使うので、差だけが意味を持つ", value = "[1.5, 0.5, -0.5, -1.5]")
         List<Double> points) {
@@ -44,6 +48,13 @@ public record RewardSettings(
   }
 
   private static RankReward reward(RewardUnit unit, List<Double> points) {
+    if (unit == RewardUnit.JPML_PT) {
+      RankReward official = RankUtility.JPML.reward(Variant.JPML_4P);
+      if (!points.equals(official.ranks())) {
+        throw new IllegalArgumentException("points in JPML_PT must be " + official.ranks());
+      }
+      return official;
+    }
     double mean = points.stream().mapToDouble(Double::doubleValue).average().orElseThrow();
     List<Double> centered = points.stream().map(point -> point - mean).toList();
     double largest = centered.stream().mapToDouble(Math::abs).max().orElseThrow();

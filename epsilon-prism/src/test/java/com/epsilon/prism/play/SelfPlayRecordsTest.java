@@ -21,6 +21,10 @@ import org.testng.annotations.Test;
 
 public class SelfPlayRecordsTest {
 
+  private static String suffix(Variant variant) {
+    return variant == Variant.JPML_4P ? SelfPlayRecords.MJAI_SUFFIX : SelfPlayRecords.SUFFIX;
+  }
+
   @Test(dataProvider = "variants", dataProviderClass = SmallModel.class, timeOut = 120_000)
   public void replayableGamesRotateTwoConsecutiveCandidateSeatsFromTheGameNumber(Variant variant)
       throws IOException {
@@ -42,7 +46,7 @@ public class SelfPlayRecordsTest {
         }
         long rounds = 0;
         for (int game = first; game < first + games; game++) {
-          var file = out.resolve(game + SelfPlayRecords.SUFFIX);
+          var file = out.resolve(game + suffix(variant));
           var record = RecordFiles.read(Files.readAllBytes(file), Integer.toString(game));
           assertEquals(record.variant(), variant);
           var names = new ArrayList<>(Collections.nCopies(variant.seats(), "heuristic"));
@@ -91,7 +95,7 @@ public class SelfPlayRecordsTest {
       Path single = root.resolve("single");
       SelfPlayRecords.write(table, policy, policy, variant.seats(), 2, 8, 42, pair);
       SelfPlayRecords.write(table, policy, policy, variant.seats(), 1, 9, 42, single);
-      String file = 9 + SelfPlayRecords.SUFFIX;
+      String file = 9 + suffix(variant);
       assertEquals(
           Files.readAllBytes(single.resolve(file)), Files.readAllBytes(pair.resolve(file)));
     } finally {

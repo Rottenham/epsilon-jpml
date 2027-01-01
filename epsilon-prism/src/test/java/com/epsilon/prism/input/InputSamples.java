@@ -123,7 +123,7 @@ final class InputSamples {
         riichi |= o.riichi(seat) != RiichiState.NONE;
         nuki |= o.nuki(seat) > 0;
       }
-      kan |= o.kanDoraIndicators() > 0;
+      kan |= o.kanDoraIndicators() > 0 || !variant.has(RuleFlag.KAN_DORA);
     }
     Assert.assertTrue(longRiver && riichi && kan && (!variant.has(RuleFlag.NUKI) || nuki));
     return rows;

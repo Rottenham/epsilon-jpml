@@ -2,7 +2,7 @@ package com.epsilon.prism.eval;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
-import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.expectThrows;
 
@@ -54,7 +54,8 @@ public class MatchTest {
     var result = Match.play(plan, BOT, BOT, CPU, TABLE);
     assertEquals(result.games(), variant.seats() == 4 ? 12L : 6L);
     assertEquals(result.rank(), new MatchResult.Gap(0, 0));
-    assertEquals(result.points(), new MatchResult.Gap(0, 0));
+    assertEquals(result.points().mean(), 0, 1e-12);
+    assertEquals(result.points().error(), 0, 1e-12);
     assertEquals(result.candidate().rank(), (variant.seats() + 1) / 2.0);
     for (double share : result.candidate().places()) assertEquals(share, 1.0 / variant.seats());
     assertSameResults(result.candidate(), result.opponent());
@@ -67,9 +68,10 @@ public class MatchTest {
   public void anUnscoredMatchOmitsThePointsRow(Variant variant) throws IOException {
     var plan = new MatchPlan(variant, Split.oneAgainstRest(variant), 61, 1, 2, List.of());
     var result = Match.play(plan, BOT, BOT, CPU, TABLE);
-    assertNull(result.points());
+    boolean official = variant == Variant.JPML_4P;
+    assertEquals(result.points() == null, !official);
     assertTrue(result.table().contains("mean rank"));
-    assertFalse(result.table().contains("mean points"));
+    assertEquals(result.table().contains("mean points"), official);
   }
 
   @Test(dataProvider = "variants", dataProviderClass = SmallModel.class)
@@ -90,11 +92,42 @@ public class MatchTest {
     }
     var result = tally.result();
     assertEquals(result.rank(), new MatchResult.Gap(0, seats / 2.0));
+    if (variant == Variant.JPML_4P) return;
     double total = points.stream().mapToDouble(Double::doubleValue).sum();
     double first = points.getFirst() - (total - points.getFirst()) / (seats - 1);
     double last = points.getLast() - (total - points.getLast()) / (seats - 1);
     assertEquals(result.points().mean(), (first + last) / 2, 1e-12);
     assertEquals(result.points().error(), (first - last) / 2, 1e-12);
+  }
+
+  /** 連盟の対戦は、素点と浮き沈みの順位点を合わせた最終得点を比べる。 */
+  @Test
+  public void jpmlMatchesCompareTheFinalPoints() {
+    var plan = new MatchPlan(Variant.JPML_4P, Split.parse("1v3", 2, Variant.JPML_4P), 5, 0, 2, List.of());
+    var tally = new MatchTally(plan);
+    // 候補だけが浮く牌山では +20 と 1 人浮きの +12、候補だけが沈む牌山では −30 と 3 人浮きの −12。
+    for (int wall = 0; wall < 2; wall++) {
+      int[][] scores = new int[4][4];
+      PlayStats[] stats = new PlayStats[4];
+      for (int candidate = 0; candidate < 4; candidate++) {
+        int[] others = wall == 0 ? new int[] {25_000, 24_000, 21_000} : new int[] {50_000, 39_000, 31_000};
+        for (int seat = 0, next = 0; seat < 4; seat++) {
+          scores[candidate][seat] =
+              seat == candidate ? (wall == 0 ? 50_000 : 0) : others[next++];
+        }
+        stats[candidate] = new PlayStats(2);
+      }
+      tally.accept(wall, scores, stats);
+    }
+    var result = tally.result();
+    assertEquals(result.candidate().points(), (32 - 42) / 2., 1e-9);
+    assertEquals(result.opponent().points(), (-32 + 42) / 6., 1e-9);
+    double first = 32 + 32 / 3., second = -42 - 42 / 3.;
+    assertEquals(result.points().mean(), (first + second) / 2, 1e-9);
+    assertEquals(result.points().error(), (first - second) / 2, 1e-9);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new MatchPlan(plan.variant(), plan.split(), 5, 0, 2, List.of(3., 1., -1., -3.)));
   }
 
   @Test(dataProvider = "variants", dataProviderClass = SmallModel.class, timeOut = 120_000)
@@ -139,7 +172,7 @@ public class MatchTest {
 
   private static void assertSameResults(MatchResult.Side actual, MatchResult.Side expected) {
     assertEquals(actual.rank(), expected.rank());
-    assertEquals(actual.points(), expected.points());
+    assertEquals(actual.points(), expected.points(), 1e-12);
     assertEquals(actual.places(), expected.places());
     assertEquals(actual.play(), expected.play());
   }
@@ -192,6 +225,7 @@ public class MatchTest {
     return switch (variant) {
       case TENHOU_4P -> List.of(90., 45., 0., -135.);
       case TENHOU_3P -> List.of(90., 0., -135.);
+      case JPML_4P -> List.of();
     };
   }
 }

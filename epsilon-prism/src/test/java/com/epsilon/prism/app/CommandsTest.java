@@ -70,7 +70,11 @@ public class CommandsTest {
     Path root = Files.createTempDirectory("prism-command");
     try {
       records(variant, Exit.OK, root, 1);
-      var file = root.resolve(7 + SelfPlayRecords.SUFFIX);
+      var file = root.resolve(
+              7
+                  + (variant == Variant.JPML_4P
+                      ? SelfPlayRecords.MJAI_SUFFIX
+                      : SelfPlayRecords.SUFFIX));
       var game = RecordFiles.read(Files.readAllBytes(file), "7");
       assertEquals(game.variant(), variant);
       assertEquals(game.meta().names(), Collections.nCopies(variant.seats(), "heuristic"));
@@ -82,8 +86,8 @@ public class CommandsTest {
 
   @Test(dataProvider = "variants", dataProviderClass = SmallModel.class)
   public void evaluatePrintsTheCompletedHeuristicMatchWithTheRequestedPoints(Variant variant) {
-    String[] points = new String[2 * variant.seats()];
-    for (int i = 0; i < variant.seats(); i++) {
+    String[] points = new String[variant == Variant.JPML_4P ? 0 : 2 * variant.seats()];
+    for (int i = 0; i < points.length / 2; i++) {
       points[2 * i] = "--points";
       points[2 * i + 1] = Integer.toString(10 - 10 * i);
     }

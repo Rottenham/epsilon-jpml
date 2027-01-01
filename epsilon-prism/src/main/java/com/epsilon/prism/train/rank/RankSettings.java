@@ -30,6 +30,7 @@ public record RankSettings(
     }
   }
 
+  /** 素点も効く連盟のルールでは、最終の点の期待値も見込む。 */
   public GrpShape shape(Variant variant) {
     var fields =
         EnumSet.of(
@@ -39,6 +40,6 @@ public record RankSettings(
             GrpField.SCORE,
             GrpField.RANK,
             GrpField.GAP);
-    return new GrpShape(variant, fields, hidden, false);
+    return new GrpShape(variant, fields, hidden, false, variant == Variant.JPML_4P);
   }
 }

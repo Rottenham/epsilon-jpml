@@ -6,6 +6,7 @@ import com.epsilon.agent.settings.Change;
 import com.epsilon.agent.settings.Key;
 import com.epsilon.agent.settings.Layer;
 import com.epsilon.agent.settings.Presence;
+import com.epsilon.mahjong.rules.RewardUnit;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.prism.inference.PolicyCheckpoint;
 import com.epsilon.prism.model.ModelHeader;
@@ -49,6 +50,10 @@ public record TrainingSettings(
     if (reward.points().size() != variant.seats()) {
       throw new IllegalArgumentException(
           "reward.points must list " + variant.seats() + " ranks for " + variant);
+    }
+    if ((variant == Variant.JPML_4P) != (reward.unit() == RewardUnit.JPML_PT)) {
+      throw new IllegalArgumentException(
+          "reward.unit = JPML_PT goes with JPML_4P only, not " + reward.unit() + " for " + variant);
     }
     PrismShape.V4 shape = network.shape();
     update.requireFits(shape, shape.format(variant));
@@ -95,6 +100,11 @@ public record TrainingSettings(
     String text =
         switch (Variant.valueOf(name)) {
           case TENHOU_4P -> "";
+          case JPML_4P ->
+              """
+              reward.unit = "JPML_PT"
+              reward.points = [8.0, 4.0, -4.0, -8.0]
+              """;
           case TENHOU_3P ->
               """
               reward.points = [1.0, 0.0, -1.0]

@@ -111,7 +111,11 @@ public class TokenizerWalkTest {
             row.id(TransitionField.ACTION, action.type()));
         assertEquals(
             row.transition(t, TransitionField.TILE_SELECTION),
-            row.id(TransitionField.TILE_SELECTION, action.selection()));
+            row.id(
+                TransitionField.TILE_SELECTION,
+                o.variant().has(RuleFlag.AKA_DORA)
+                    ? action.selection()
+                    : action.selection().plain()));
       }
       next += count;
     }

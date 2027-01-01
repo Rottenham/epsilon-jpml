@@ -7,6 +7,7 @@ import static com.epsilon.prism.input.InputGeneration.V4;
 import com.epsilon.agent.facts.MahjongTileRelation;
 import com.epsilon.agent.observe.Observation;
 import com.epsilon.mahjong.engine.Engine;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.tile.Tiles;
 import com.epsilon.prism.TableWalk;
@@ -35,9 +36,12 @@ public class SchemaTest {
   public void v2BytesMatchThePublishedBatch(Variant variant) throws Exception {
     InputSamples.assertBaseBytes(
         InputFormat.of(variant, V2),
-        variant == TENHOU_3P
-            ? "c20bfc89177f020211a630d2af10254ffd63a119fda161395077457a8b3ecd8c"
-            : "b07d232f9e7fc5734b8dd22f1f97f689c03026d456fa831d7c3aa36a293f3002");
+        switch (variant) {
+          case TENHOU_4P -> "b07d232f9e7fc5734b8dd22f1f97f689c03026d456fa831d7c3aa36a293f3002";
+          case TENHOU_3P -> "c20bfc89177f020211a630d2af10254ffd63a119fda161395077457a8b3ecd8c";
+          // 連盟のルールで学んだ PRISM V2 のモデルが読んでいた入力。
+          case JPML_4P -> "7a0febfc34034b440293ed1b21fdca0eb9ad5eaf745a56991399edb887b7e023";
+        });
   }
 
   @Test(dataProvider = "formats", dataProviderClass = InputFormatTest.class)
@@ -196,7 +200,8 @@ public class SchemaTest {
                 previous[seat] = history;
               }
             });
-    Assert.assertTrue(callsAndIndicators[0] > 0 && callsAndIndicators[1] > 0);
+    Assert.assertTrue(callsAndIndicators[0] > 0);
+    Assert.assertEquals(callsAndIndicators[1] > 0, variant.has(RuleFlag.KAN_DORA));
   }
 
   @Test(dataProvider = "formats", dataProviderClass = InputFormatTest.class)
