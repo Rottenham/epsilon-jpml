@@ -30,10 +30,11 @@ connect() {  # 先试直连，再试 Vast 的中转。
 gone() { timeout 60 "$VAST" show instances --raw 2> /dev/null | python -c "import json,sys; sys.exit(any(box['id'] == $id for box in json.load(sys.stdin)))"; }
 # 把机器上比本地新或大小不同的文件取回来。先写临时目录再改名，中断不会弄坏上一份备份。
 fetch() {  # FIND_ARGUMENTS
-  local wanted
-  wanted=$(run "cd /root/work && find $1 -type f -printf '%s %T@ %p\n' 2> /dev/null" | while read -r size time path; do
+  local listed wanted
+  listed=$(run "cd /root/work && find $1 -type f -printf '%s %T@ %p\n' 2> /dev/null; true") || return 1
+  wanted=$(while read -r size time path; do
     [ "$(stat -c '%s %Y' "$RESULTS/$path" 2> /dev/null)" = "$size ${time%.*}" ] || echo "$path"
-  done)
+  done <<< "$listed")
   [ -n "$wanted" ] || return 0
   rm -rf "$RESULTS/.incoming"; mkdir -p "$RESULTS/.incoming"
   echo "$wanted" | LIMIT=900 run "cd /root/work && tar cf - --ignore-failed-read -T - 2> /dev/null" | tar xf - -C "$RESULTS/.incoming" || return 1
