@@ -153,6 +153,21 @@ public class TrainingSettingsTest {
     }
   }
 
+  @Test
+  public void aPolicyGivesItsWeightsToTheSameNetworks() throws IOException {
+    Path policy = Files.createTempDirectory("prism-policy");
+    try {
+      new SmallModel(Variant.TENHOU_4P, SmallModel.published(1)).save(policy);
+      String four = "start = '" + policy + "'\nnetwork.networks = 1";
+      assertEquals(problems(four), 0);
+      assertEquals(problems("variant = \"JPML_4P\"\n" + four), 0);
+      assertEquals(problems(four + "\nnetwork.depth = 3"), 1);
+      assertEquals(problems("variant = \"TENHOU_3P\"\n" + four), 1);
+    } finally {
+      DurableFiles.delete(policy);
+    }
+  }
+
   private static int problems(String text) {
     return read(text).problems(null).size();
   }

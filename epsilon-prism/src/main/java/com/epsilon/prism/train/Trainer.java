@@ -79,7 +79,12 @@ final class Trainer implements AutoCloseable {
     schedule = new Schedule(settings.schedule(), settings.update().rows());
     learner =
         new Learner(
-            device, settings.header(), settings.objective(), settings.update(), settings.seed());
+            device,
+            settings.header(),
+            settings.objective(),
+            settings.update(),
+            settings.seed(),
+            settings.policy() == null || Files.exists(run.state()) ? null : settings.policy());
     buffer =
         new ReplayBuffer(
             run.replay(),
@@ -137,7 +142,7 @@ final class Trainer implements AutoCloseable {
       // 終わりの行数を、もう読んだ所まで短くして続けた時は、まだ公開していない分をここで公開する。
       if (schedule.finished(rows) && rows > phase.start()) advance();
     } else {
-      if (settings.start() != null) inherit(new TrainingRun(settings.start()));
+      if (settings.start() != null && settings.policy() == null) inherit(new TrainingRun(settings.start()));
       phase = schedule.next(version, rows);
       publish();
       save();

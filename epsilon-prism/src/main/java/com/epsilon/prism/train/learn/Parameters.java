@@ -112,17 +112,30 @@ final class Parameters {
     }
   }
 
+  /** 学び終えた方策の本ごとの重みから始める。方策に無い、学習だけの頭は白紙のままにする。 */
+  List<Weights> adopt(Path policy, long seed) throws IOException {
+    try (var cpu = Torch.cpu()) {
+      var adopted = new ArrayList<Weights>();
+      for (var child : PrismNetwork.load(policy, cpu).getChildren().values()) {
+        var weights = initial(seed, adopted.size());
+        var named = new LinkedHashMap<String, Parameter>();
+        collect(child, "", named);
+        named.forEach((name, parameter) -> put(name, parameter.getArray().toFloatArray(), weights));
+        adopted.add(weights);
+      }
+      return adopted;
+    }
+  }
+
+  private void put(String name, float[] data, Weights weights) {
+    if (name.startsWith("value.")) VALUE.pack(name, data, weights.value());
+    else System.arraycopy(data, 0, weights.main(), get(name).start(), data.length);
+  }
+
   Weights pack(TrainingModel model, Function<Parameter, float[]> read) {
-    var main = new float[size];
-    var value = new float[ValueLayout.SIZE];
-    named(model)
-        .forEach(
-            (name, parameter) -> {
-              var data = read.apply(parameter);
-              if (name.startsWith("value.")) VALUE.pack(name, data, value);
-              else System.arraycopy(data, 0, main, get(name).start(), data.length);
-            });
-    return new Weights(main, value);
+    var weights = new Weights(new float[size], new float[ValueLayout.SIZE]);
+    named(model).forEach((name, parameter) -> put(name, read.apply(parameter), weights));
+    return weights;
   }
 
   /** 配布するネットワークのパラメーターだけを、対応する列から FP32 で取り出す。 */

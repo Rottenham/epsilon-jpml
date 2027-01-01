@@ -27,13 +27,19 @@ public final class Learner implements AutoCloseable {
   private long steps;
   private boolean closed;
 
-  /** 白紙から始める。最初の 1 本は seed、残りは seed と本の番号から種を決める。 */
+  /**
+   * 最初の 1 本は seed、残りは seed と本の番号から初期値の種を決める。
+   *
+   * @param policy 重みを読む、学び終えたモデルのディレクトリ。白紙から始めるなら null
+   */
   public Learner(
       Device device,
       ModelHeader header,
       ObjectiveSettings objective,
       UpdateSettings update,
-      long seed) {
+      long seed,
+      Path policy)
+      throws IOException {
     if (!device.isGpu()) throw new IllegalArgumentException("Expected a GPU, got " + device);
     if (!(header.shape() instanceof PrismShape.V4 shape)
         || shape.river() != KernelDeclaration.RIVER
@@ -49,6 +55,7 @@ public final class Learner implements AutoCloseable {
     }
     this.header = header;
     parameters = new Parameters(shape, header.format());
+    var adopted = policy == null ? null : parameters.adopt(policy, seed);
     owner = Torch.manager(device);
     try {
       queue = new GpuQueue(owner, update.streams(), shape.networks());
@@ -63,7 +70,7 @@ public final class Learner implements AutoCloseable {
                         objective,
                         update,
                         parameters,
-                        parameters.initial(seed, k))));
+                        adopted == null ? parameters.initial(seed, k) : adopted.get(k))));
         inputs = new TrainingInputs(owner, header.format(), update, header.reward().utilities());
       } catch (RuntimeException | Error failure) {
         queue.close();

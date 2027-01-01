@@ -9,6 +9,7 @@ import com.epsilon.mahjong.util.SeedMixer;
 import com.epsilon.prism.model.SmallModel;
 import com.epsilon.prism.train.compare.Comparison;
 import com.epsilon.prism.train.run.StateFile;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,14 +21,16 @@ public class LearnerTest {
   private static final long SEED = 71;
   private static final int ROWS = 4;
 
-  private static Learner create(Variant variant, long seed, int count, int streams, int bundle) {
+  private static Learner create(Variant variant, long seed, int count, int streams, int bundle)
+      throws IOException {
     var shape = new NetworkSettings(count, 2, 128, 128, 128).shape();
     return new Learner(
         Device.gpu(0),
         new SmallModel(variant, shape).header(),
         Examples.OBJECTIVE,
         Examples.update(ROWS, bundle, streams),
-        seed);
+        seed,
+        null);
   }
 
   private static void advance(Learner learner, List<List<Comparison>> batches, int count) {
@@ -75,7 +78,7 @@ public class LearnerTest {
   }
 
   private static List<Parameters.Weights> train(
-      Variant variant, long seed, List<List<Comparison>> batches, int streams) {
+      Variant variant, long seed, List<List<Comparison>> batches, int streams) throws IOException {
     try (var learner = create(variant, seed, batches.size(), streams, 2)) {
       advance(learner, batches, 3);
       assertEquals(learner.steps(), 3);
@@ -85,7 +88,7 @@ public class LearnerTest {
   }
 
   @Test(groups = "gpu", dataProvider = "variants", dataProviderClass = SmallModel.class)
-  public void eachNetworkLearnsFromItsOwnRowsAsItWouldAlone(Variant variant) {
+  public void eachNetworkLearnsFromItsOwnRowsAsItWouldAlone(Variant variant) throws IOException {
     var rows = Examples.rows(variant);
     var batches = new ArrayList<List<Comparison>>();
     for (int k = 0; k < 3; k++) batches.add(rows.subList(k, k + ROWS));
@@ -136,7 +139,8 @@ public class LearnerTest {
   }
 
   @Test(groups = "gpu", dataProvider = "variants", dataProviderClass = SmallModel.class)
-  public void repeatedComparisonsImproveValueAndReduceBothAuxiliaryLosses(Variant variant) {
+  public void repeatedComparisonsImproveValueAndReduceBothAuxiliaryLosses(Variant variant)
+      throws IOException {
     var batches = List.of(Examples.rows(variant).subList(0, ROWS));
     try (var learner = create(variant, SEED, 1, 1, ROWS)) {
       advance(learner, batches, 1);

@@ -29,7 +29,8 @@ public record TrainingSettings(
     @Key(doc = "ルール", value = "TENHOU_4P", change = Change.FIXED) Variant variant,
     @Key(doc = "初期値・牌山・手の選び方の乱数の種", value = "1", change = Change.FIXED) long seed,
     @Key(
-            doc = "重み・最適化の状態・方策の番号を引き継ぐ、別の学習のディレクトリ。無ければ白紙から始める",
+            doc =
+                "重み・最適化の状態・方策の番号を引き継ぐ、別の学習のディレクトリ。方策のディレクトリなら重みだけを引き継ぐ。無ければ白紙から始める",
             presence = Presence.ABSENT,
             change = Change.FIXED)
         Path start,
@@ -65,6 +66,12 @@ public record TrainingSettings(
     return new ModelHeader(shape.format(variant), shape, reward.reward());
   }
 
+  /** 重みだけを引き継ぐ方策の、モデルのディレクトリ。無ければ null。 */
+  Path policy() {
+    if (start == null || Files.notExists(start.resolve(PolicyCheckpoint.POLICY))) return null;
+    return new PolicyCheckpoint(start).model();
+  }
+
   /**
    * 引き継ぐ学習に壊れていない状態があり、ルールとネットワークの形が同じか。
    *
@@ -76,14 +83,19 @@ public record TrainingSettings(
     ModelHeader wanted = header();
     ModelHeader saved;
     try {
-      if (Trainer.saved(new TrainingRun(start)) < 0) {
+      if (policy() == null && Trainer.saved(new TrainingRun(start)) < 0) {
         return List.of("start: no saved training state in " + start);
       }
       saved = ModelHeader.read(PolicyCheckpoint.latest(start).model());
     } catch (IOException unreadable) {
       return List.of("start: " + unreadable.getMessage());
     }
-    if (saved.format().equals(wanted.format()) && saved.shape().equals(wanted.shape())) {
+    // 重みだけなら、入力の並びが同じ天鳳の方策からも連盟の学習を始められる。
+    boolean readable =
+        policy() == null
+            ? saved.format().equals(wanted.format())
+            : saved.format().fingerprint().equals(wanted.format().fingerprint());
+    if (readable && saved.shape().equals(wanted.shape())) {
       return List.of();
     }
     return List.of(

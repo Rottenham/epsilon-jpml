@@ -25,6 +25,41 @@ import java.util.stream.IntStream;
 import org.testng.annotations.Test;
 
 public class ParametersTest {
+  /** 天鳳の方策の重みを連盟の学習へ移しても、打つ重みは変わらず、学習だけの頭は白紙のまま。 */
+  @Test
+  public void adoptingAPolicyKeepsItsPlayingWeights() throws IOException {
+    var shape = SmallModel.published(2);
+    var tenhou = new SmallModel(Variant.TENHOU_4P, shape).header();
+    var jpml = new SmallModel(Variant.JPML_4P, shape).header();
+    var root = Files.createTempDirectory("adopted-policy");
+    try {
+      var source = new Parameters(shape, tenhou.format());
+      source.write(
+          root.resolve("source"), tenhou, List.of(source.initial(17, 0), source.initial(17, 1)));
+      var layout = new Parameters(shape, jpml.format());
+      var adopted = layout.adopt(root.resolve("source"), 23);
+      layout.write(root.resolve("copy"), jpml, adopted);
+      assertEquals(
+          Files.readAllBytes(root.resolve("copy/weights.bin")),
+          Files.readAllBytes(root.resolve("source/weights.bin")));
+      for (int k = 0; k < adopted.size(); k++) {
+        var fresh = layout.initial(23, k).main();
+        for (var tensor : layout.tensors()) {
+          if (!tensor.name().startsWith("placement.") && !tensor.name().startsWith("finish.")) {
+            continue;
+          }
+          int end = tensor.start() + tensor.size();
+          assertEquals(
+              Arrays.copyOfRange(adopted.get(k).main(), tensor.start(), end),
+              Arrays.copyOfRange(fresh, tensor.start(), end),
+              tensor.name());
+        }
+      }
+    } finally {
+      DurableFiles.delete(root);
+    }
+  }
+
   @Test(dataProvider = "variants", dataProviderClass = SmallModel.class)
   public void headsStartWithSmallReadoutsAndZeroCorrections(Variant variant) {
     var shape = SmallModel.published(1);
