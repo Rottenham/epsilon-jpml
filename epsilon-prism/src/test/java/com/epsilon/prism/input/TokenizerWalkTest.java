@@ -13,6 +13,7 @@ import com.epsilon.prism.input.InputBlob.Axis;
 import com.epsilon.prism.input.InputBlob.Tensor;
 import com.epsilon.prism.input.InputSchema.ActionRole;
 import com.epsilon.prism.input.InputSchema.TransitionField;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -77,6 +78,23 @@ public class TokenizerWalkTest {
         assertEquals(row.bytes(tensor, second), expected, tensor.name());
       }
     }
+  }
+
+  /** 連盟には赤ドラが無いので、赤い五を持っていても入力は 1 バイトも変わらない。 */
+  @Test(dataProvider = "formats", dataProviderClass = InputFormatTest.class)
+  public void redFivesChangeTheInputOnlyWhereTheyCount(InputFormat format) {
+    boolean counted = format.variant().has(RuleFlag.AKA_DORA);
+    assertEquals(
+        Arrays.equals(opening(format, "123p456p789s11s44z"), opening(format, "123p406p789s11s44z")),
+        !counted);
+  }
+
+  private static byte[] opening(InputFormat format, String hand) {
+    var row = new RowEncoder(format);
+    row.at(PlayedScene.first(format.variant()).hand(0, hand).draws("2p").start(), 0);
+    byte[] bytes = new byte[row.batch.plan().bytes()];
+    row.batch.blob().get(0, bytes);
+    return bytes;
   }
 
   private static void checkActions(RowEncoder row, Observation o, Set<Action.Type> actions) {
