@@ -82,6 +82,16 @@ final class Window {
     return winners[Objects.checkIndex(i, winnerCount)];
   }
 
+  /** その席が和了者か。頭ハネのルールでロンを選んでも跳ねられた席は和了者ではない。 */
+  private boolean wins(int seat) {
+    for (int i = 0; i < winnerCount; i++) {
+      if (winners[i] == seat) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** 鳴いた席。鳴きが通っていなければ IllegalStateException を投げる。 */
   int caller() {
     requireCall();
@@ -192,7 +202,11 @@ final class Window {
         continue;
       }
       switch (chosen(decisions, choices, slot)) {
-        case RON_AGARI -> winners[winnerCount++] = seat;
+        case RON_AGARI -> {
+          if (winnerCount == 0 || variant.has(RuleFlag.MULTIPLE_RON)) {
+            winners[winnerCount++] = seat;
+          }
+        }
         case PON, DAIMINKAN -> meldSlot = meldSlot == NO_SLOT ? slot : meldSlot;
         case CHI -> chiSlot = slot;
         default -> {}
@@ -356,7 +370,9 @@ final class Window {
           switch (outcome) {
             case PASS -> true;
             case CALL -> chosen == Type.PASS || own;
-            case RON, TRIPLE_RON -> chosen == Type.PASS || chosen == Type.RON_AGARI;
+            case RON, TRIPLE_RON ->
+                chosen == Type.PASS
+                    || chosen == Type.RON_AGARI && wins(decisions.seat(slot));
           };
       boolean causal =
           has(decisions, slot, Type.RON_AGARI)

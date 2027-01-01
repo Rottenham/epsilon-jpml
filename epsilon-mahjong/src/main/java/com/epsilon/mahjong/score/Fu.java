@@ -72,12 +72,17 @@ final class Fu {
     return type == Meld.Type.CHI ? 0 : triplet(meld.base(), type.concealed(), type.kan());
   }
 
-  static int pair(int kind, int seatWind, int roundWind) {
+  /**
+   * 雀頭の符。
+   *
+   * @param doubleWind 連風牌の雀頭を自風と場風で 2 回数えるか（4 符）。数えないルールでは 2 符
+   */
+  static int pair(int kind, int seatWind, int roundWind, boolean doubleWind) {
     int fu = Tiles.Group.of(kind) == Tiles.Group.DRAGON ? VALUE_PAIR : 0;
     if (kind == seatWind) {
       fu += VALUE_PAIR;
     }
-    if (kind == roundWind) {
+    if (kind == roundWind && (kind != seatWind || doubleWind)) {
       fu += VALUE_PAIR;
     }
     return fu;

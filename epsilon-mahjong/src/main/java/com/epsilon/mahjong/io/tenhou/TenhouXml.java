@@ -373,6 +373,7 @@ public final class TenhouXml {
       uma =
           switch (variant) {
             case TENHOU_4P -> new int[] {20, 10, -10, -20};
+            case JPML_4P -> throw new IllegalArgumentException("Tenhou logs cannot hold " + variant);
             case TENHOU_3P -> new int[] {20, 0, -20};
           };
       for (int seat = 0; seat < seats; seat++) {

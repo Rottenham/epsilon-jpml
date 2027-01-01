@@ -3,6 +3,7 @@ package com.epsilon.mahjong.engine;
 import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.rules.AbortiveDraw;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.TableState;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
@@ -328,7 +329,7 @@ final class Transitions {
   private Boundary ankan(int seat, int kind, RuleWorkspace ws) {
     steps.ankan(seat, kind);
     revealPending();
-    revealIndicator();
+    if (state.variant().has(RuleFlag.KAN_DORA)) revealIndicator();
     return rinshan(seat, ws);
   }
 
@@ -369,7 +370,7 @@ final class Transitions {
       case PASS -> {
         state.clearIppatsu();
         revealPending();
-        if (state.last().kind() == TurnEvent.Kind.KAN) {
+        if (state.last().kind() == TurnEvent.Kind.KAN && state.variant().has(RuleFlag.KAN_DORA)) {
           state.deferDora();
         }
         yield rinshan(state.last().seat(), ws);
@@ -419,7 +420,7 @@ final class Transitions {
       if (WinLegality.tenpai(hands[seat])) {
         tenpai |= 1 << seat;
       }
-      if (WinLegality.nagashi(events, seat)) {
+      if (state.variant().has(RuleFlag.NAGASHI_MANGAN) && WinLegality.nagashi(events, seat)) {
         nagashi |= 1 << seat;
       }
     }
@@ -491,6 +492,7 @@ final class Transitions {
 
   /** 立直の和了で局を終えるときに、めくった表示牌ごとに、対応する裏ドラ表示牌を偶然のイベントに足す。 */
   private void revealUra() {
+    if (!state.variant().has(RuleFlag.URA_DORA)) return;
     for (int index = 0; index < state.dora().count(); index++) {
       chance.appendUra(wall.ura(index));
     }

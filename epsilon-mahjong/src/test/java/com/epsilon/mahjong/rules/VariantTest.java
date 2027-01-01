@@ -64,6 +64,37 @@ public class VariantTest {
     Assert.assertFalse(variant.aborts(AbortiveDraw.TRIPLE_RON));
   }
 
+  /** 連盟は四人打ちの東南戦で、途中流局が無く、立直に山の余りを要さない。 */
+  @Test
+  public void jpmlFourPlayers() {
+    Variant variant = Variant.JPML_4P;
+    Assert.assertEquals(variant.seats(), 4);
+    Assert.assertEquals(variant.seatMask(), 0b1111);
+    Assert.assertSame(variant.tiles(), TileSet.FULL);
+    Assert.assertEquals(variant.startPoints(), 30_000);
+    Assert.assertEquals(variant.returnPoints(), 30_000);
+    Assert.assertEquals(variant.liveWall(), 70);
+    Assert.assertEquals(variant.rinshanTiles(), 4);
+    Assert.assertEquals(variant.ronHonba(), 300);
+    Assert.assertEquals(variant.notenTotal(), 3_000);
+    Assert.assertEquals(variant.riichiMinWall(), 1);
+    Assert.assertEquals(variant.lastRound(), 7);
+    Assert.assertEquals(variant.finalRound(), 7);
+    Assert.assertEquals(variant.maxDiscards(), 86);
+    Assert.assertEquals(variant.maxDrawsPerSeat(), 18);
+    Assert.assertEquals(variant.maxPublicEvents(), 106);
+    Assert.assertTrue(variant.has(RuleFlag.CHI));
+    Assert.assertTrue(variant.has(RuleFlag.KAZOE_YAKUMAN));
+    Assert.assertTrue(variant.has(RuleFlag.SUUKANTSU_PAO));
+    Assert.assertFalse(variant.has(RuleFlag.MULTIPLE_RON));
+    Assert.assertFalse(variant.has(RuleFlag.NAGASHI_MANGAN));
+    Assert.assertFalse(variant.has(RuleFlag.AKA_DORA));
+    Assert.assertFalse(variant.has(RuleFlag.WEST_EXTENSION));
+    for (AbortiveDraw draw : AbortiveDraw.values()) {
+      Assert.assertFalse(variant.aborts(draw), draw.name());
+    }
+  }
+
   @Test
   public void wallAndEventsFitTheVariant() {
     for (Variant variant : Variant.values()) {
@@ -71,7 +102,8 @@ public class VariantTest {
           variant.liveWall() + Variant.DEAD_WALL + Variant.HAND * variant.seats(),
           variant.tiles().size());
       Assert.assertTrue(variant.maxPublicEvents() <= Byte.MAX_VALUE, variant.name());
-      Assert.assertEquals(variant.finalRound() + 1, 3 * variant.seats());
+      int rounds = variant.has(RuleFlag.WEST_EXTENSION) ? 3 : 2;
+      Assert.assertEquals(variant.finalRound() + 1, rounds * variant.seats(), variant.name());
     }
   }
 

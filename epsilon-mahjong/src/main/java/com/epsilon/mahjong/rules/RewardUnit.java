@@ -7,5 +7,7 @@ public enum RewardUnit {
   /** 順位。平均の順位より何位良いか。 */
   RANK,
   /** そのほかの順位点。 */
-  POINTS
+  POINTS,
+  /** 日本プロ麻雀連盟の最終得点 pt（素点 ÷ 1000 ＋ 順位点）。 */
+  JPML_PT
 }

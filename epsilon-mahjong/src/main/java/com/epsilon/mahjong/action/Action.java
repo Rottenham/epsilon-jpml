@@ -65,6 +65,15 @@ public final class Action {
       return this == TSUMOGIRI || this == TSUMOGIRI_AKA;
     }
 
+    /** 赤を選ばない同じ選び方。 */
+    public TileSelection plain() {
+      return switch (this) {
+        case AKA -> NON_AKA;
+        case TSUMOGIRI_AKA -> TSUMOGIRI;
+        default -> this;
+      };
+    }
+
     /** 打牌（立直の宣言牌を含む）での牌の選び方を返す。 */
     public static TileSelection discard(boolean red, boolean tsumogiri) {
       if (tsumogiri) {

@@ -9,7 +9,7 @@ import java.util.Objects;
  * 牌譜の 1 半荘。牌譜の形式には依らない。ルールは牌譜を読む側が決める。配列はコピーして持つ。
  *
  * @param rounds 半荘の局を、行った順に並べたもの
- * @param finalScores 終局の点（絶対席の順）。残りの供託はトップへ渡した後の点
+ * @param finalScores 終局の点（絶対席の順）。残りの供託はルールどおりに精算した後の点（Tenhou ならトップへ渡す）
  */
 public record RecordedGame(
     Variant variant, List<RecordedRound> rounds, int[] finalScores, Meta meta) {

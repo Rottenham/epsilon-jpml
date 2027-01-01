@@ -212,11 +212,41 @@ public class MjaiCodecTest {
     Assert.assertEquals(nine.rounds().get(0).result().abortive(), AbortiveDraw.NINE_TERMINALS);
     withoutDetails(nine);
 
-    RecordedGame last = depositLeft();
+    RecordedGame last = depositLeft(VARIANT);
     Assert.assertEquals(last.rounds().get(0).result().kind(), EndKind.EXHAUSTIVE);
     Assert.assertEquals(last.rounds().get(0).result().deltas(), new int[4]);
     Assert.assertEquals(last.finalScores(), new int[] {41_000, 20_000, 20_000, 19_000});
     withoutDetails(last);
+  }
+
+  /** 連盟のルールの半荘は start_game の variant で書き、読み直すと連盟のルールに戻る。天鳳のルールの半荘は variant を書かない。 */
+  @Test
+  public void theVariantTravelsWithTheRecord() {
+    RecordedGame jpml = RecordedGames.play(Variant.JPML_4P, 0, "jpml-0");
+    String text = MjaiCodec.write(jpml);
+    Assert.assertTrue(text.contains("\"variant\":\"JPML_4P\""), text);
+    RecordedGame read = MjaiCodec.read(text, "jpml-0");
+    Assert.assertEquals(read.variant(), Variant.JPML_4P);
+    Assert.assertEquals(read.meta().source(), RecordedGame.Source.MJAI);
+    Assert.assertEquals(read.finalScores(), jpml.finalScores());
+    Assert.assertEquals(MjaiCodec.write(read), text);
+
+    String tenhou = MjaiCodec.write(RecordedGames.play(VARIANT, 0, "tenhou-0"));
+    Assert.assertFalse(tenhou.contains("\"variant\""), tenhou);
+    Assert.assertEquals(MjaiCodec.read(tenhou, "tenhou-0").variant(), VARIANT);
+  }
+
+  /**
+   * end_game の scores が無い牌譜は、残った供託をルールどおりに精算する。天鳳のルールではトップが取り、連盟のルールでは誰の点にもならない。
+   */
+  @Test
+  public void recordsWithoutFinalScoresSettleDepositsByTheRule() {
+    for (Variant variant : List.of(VARIANT, Variant.JPML_4P)) {
+      RecordedGame game = depositLeft(variant);
+      String text = withoutFinalScores(MjaiCodec.write(game));
+      RecordedGame read = MjaiCodec.read(text, game.meta().id());
+      Assert.assertEquals(read.finalScores(), game.finalScores(), variant.name());
+    }
   }
 
   /**
@@ -246,7 +276,7 @@ public class MjaiCodecTest {
           }
         });
 
-    String draw = MjaiCodec.write(depositLeft());
+    String draw = MjaiCodec.write(depositLeft(VARIANT));
     String exhaustive = draw.replace(reason("fanpai"), reason("exhaustive_draw"));
     Assert.assertNotEquals(exhaustive, draw);
     Assert.assertEquals(MjaiCodec.read(exhaustive, "draw"), MjaiCodec.read(draw, "draw"));
@@ -380,14 +410,34 @@ public class MjaiCodecTest {
   }
 
   /** 供託が 1 本残ったオーラスで、全員が不聴のままツモ切って荒牌になる 1 局。親が不聴でトップが返し点を超えているので、ここで終局する。 */
-  private static RecordedGame depositLeft() {
+  private static RecordedGame depositLeft(Variant variant) {
+    int[] scores =
+        variant == Variant.JPML_4P
+            ? new int[] {48_000, 26_000, 25_000, 20_000}
+            : new int[] {40_000, 20_000, 20_000, 19_000};
     return RecordedGames.scene(
-        Scenes.at(VARIANT, VARIANT.finalRound(), 0, 1, 40_000, 20_000, 20_000, 19_000)
+        Scenes.at(variant, variant.finalRound(), 0, 1, scores)
             .hand(0, NOTEN[0])
             .hand(1, NOTEN[1])
             .hand(2, NOTEN[2])
             .hand(3, NOTEN[3]),
         "deposit-left");
+  }
+
+  /** end_game の scores を落とした牌譜。終局の点は、最後の局からルールどおりに求める。 */
+  private static String withoutFinalScores(String text) {
+    StringJoiner lines = new StringJoiner("\n", "", "\n");
+    for (String line : text.split("\n")) {
+      if (line.isBlank()) {
+        continue;
+      }
+      JsonObject event = JsonParser.parseString(line).getAsJsonObject();
+      if (event.get("type").getAsString().equals("end_game")) {
+        event.remove("scores");
+      }
+      lines.add(event.toString());
+    }
+    return lines.toString();
   }
 
   /** ryukyoku の reason のフィールド。 */

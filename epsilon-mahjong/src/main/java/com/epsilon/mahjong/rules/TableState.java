@@ -152,7 +152,9 @@ public final class TableState {
 
   /** 終局にする。残った供託はトップに渡す（Placement.awardDeposits）。 */
   void finish() {
-    Placement.awardDeposits(scores, kyotaku);
+    if (variant.has(RuleFlag.DEPOSITS_TO_TOP)) {
+      Placement.awardDeposits(scores, kyotaku);
+    }
     kyotaku = 0;
     gameOver = true;
   }

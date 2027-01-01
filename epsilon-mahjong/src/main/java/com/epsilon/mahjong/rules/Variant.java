@@ -2,6 +2,7 @@ package com.epsilon.mahjong.rules;
 
 import com.epsilon.mahjong.tile.TileSet;
 import com.epsilon.mahjong.tile.Tiles;
+import java.util.Collections;
 import java.util.EnumSet;
 
 /**
@@ -14,7 +15,7 @@ public enum Variant {
       TileSet.FULL,
       25_000,
       30_000,
-      EnumSet.of(RuleFlag.CHI),
+      tenhou(RuleFlag.CHI),
       EnumSet.of(
           AbortiveDraw.NINE_TERMINALS,
           AbortiveDraw.FOUR_WINDS,
@@ -26,8 +27,19 @@ public enum Variant {
       TileSet.SANMA,
       35_000,
       40_000,
-      EnumSet.of(RuleFlag.NUKI, RuleFlag.NORTH_CALLS),
-      EnumSet.of(AbortiveDraw.NINE_TERMINALS, AbortiveDraw.FOUR_KANS));
+      tenhou(RuleFlag.NUKI, RuleFlag.NORTH_CALLS),
+      EnumSet.of(AbortiveDraw.NINE_TERMINALS, AbortiveDraw.FOUR_KANS)),
+  /**
+   * 日本プロ麻雀連盟の公式ルール。30,000 点持ち 30,000 点返しの東南戦。表ドラだけ（一発・裏ドラ・槓ドラ・赤ドラ・流し満貫なし）、13 翻以上は
+   * 数え役満、連風牌の雀頭は 2 符、途中流局なし、頭ハネ、飛びなし、西入なし、和了止めなし、終局の供託は消える。
+   */
+  JPML_4P(
+      4,
+      TileSet.FULL,
+      30_000,
+      30_000,
+      EnumSet.of(RuleFlag.CHI, RuleFlag.KAZOE_YAKUMAN, RuleFlag.SUUKANTSU_PAO),
+      EnumSet.noneOf(AbortiveDraw.class));
 
   /** 王牌の枚数。 */
   public static final int DEAD_WALL = 14;
@@ -161,9 +173,9 @@ public enum Variant {
     return NOTEN_PER_SEAT * (seats - 1);
   }
 
-  /** 立直するのに要る、山の残り枚数の最小値（席の数と同じ）。 */
+  /** 立直するのに要る、山の残り枚数の最小値。次のツモが要るルールでは席の数、要らないルールでは 1（海底牌での立直だけ不可）。 */
   public int riichiMinWall() {
-    return seats;
+    return has(RuleFlag.RIICHI_NEEDS_DRAW) ? seats : 1;
   }
 
   /** 南場の最後の局の番号（2 × 席の数 − 1）。 */
@@ -171,9 +183,35 @@ public enum Variant {
     return 2 * seats - 1;
   }
 
-  /** 西場の最後の局の番号（3 × 席の数 − 1）。この局で親が流れたら半荘は終わる。北場は無い。 */
+  /**
+   * 半荘の最後になりうる局の番号。西入のあるルールでは西場の最後の局（3 × 席の数 − 1）で、この局で親が流れたら半荘は終わる（北場は
+   * 無い）。西入の無いルールでは南場の最後の局。
+   */
   public int finalRound() {
-    return 3 * seats - 1;
+    return has(RuleFlag.WEST_EXTENSION) ? 3 * seats - 1 : lastRound();
+  }
+
+  /** 天鳳のルールの項目（一発・裏ドラ・槓ドラ・流し満貫・数え役満・連風牌 4 符・ダブロン・飛び・西入・和了止め・供託はトップへ）に足す。 */
+  private static EnumSet<RuleFlag> tenhou(RuleFlag... others) {
+    EnumSet<RuleFlag> flags =
+        EnumSet.of(
+            RuleFlag.AKA_DORA,
+            RuleFlag.IPPATSU,
+            RuleFlag.URA_DORA,
+            RuleFlag.KAN_DORA,
+            RuleFlag.NAGASHI_MANGAN,
+            RuleFlag.KAZOE_YAKUMAN,
+            RuleFlag.DOUBLE_WIND_PAIR_FU,
+            RuleFlag.MULTIPLE_RON,
+            RuleFlag.BUST,
+            RuleFlag.WEST_EXTENSION,
+            RuleFlag.DEALER_STOP,
+            RuleFlag.DEPOSITS_TO_TOP,
+            RuleFlag.RIICHI_NEEDS_DEPOSIT,
+            RuleFlag.RIICHI_NEEDS_DRAW,
+            RuleFlag.PAO_PAYS_RON_HONBA);
+    Collections.addAll(flags, others);
+    return flags;
   }
 
   /**

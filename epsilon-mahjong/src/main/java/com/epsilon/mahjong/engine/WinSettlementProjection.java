@@ -4,6 +4,7 @@ import com.epsilon.mahjong.action.Action;
 import com.epsilon.mahjong.action.Meld;
 import com.epsilon.mahjong.rules.Placement;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Settlement;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
@@ -122,8 +123,9 @@ public final class WinSettlementProjection {
     }
     after[seat] += Variant.DEPOSIT * view.kyotaku();
     Placement.ranks(after, ranks);
-    uraEligible = view.riichi(seat) != RiichiState.NONE;
-    uraIndicators = view.indicatorCount();
+    boolean ura = variant.has(RuleFlag.URA_DORA);
+    uraEligible = ura && view.riichi(seat) != RiichiState.NONE;
+    uraIndicators = ura ? view.indicatorCount() : 0;
   }
 
   /** 裏ドラを数えない点数。翻は役・表ドラ・赤・抜いた北から数える。 */
@@ -140,12 +142,12 @@ public final class WinSettlementProjection {
     return pao;
   }
 
-  /** 立直しているなら true。このとき和了では裏ドラを数える。 */
+  /** ルールが裏ドラを数え、かつ立直しているなら true。このとき和了では裏ドラを数える。 */
   public boolean uraEligible() {
     return uraEligible;
   }
 
-  /** 和了でめくる裏ドラ表示牌の数（いまめくってある表示牌の数と同じ）。 */
+  /** 和了でめくる裏ドラ表示牌の数（裏ドラの無いルールでは 0）。 */
   public int uraIndicators() {
     return uraIndicators;
   }

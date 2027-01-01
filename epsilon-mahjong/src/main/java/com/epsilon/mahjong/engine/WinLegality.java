@@ -2,6 +2,7 @@ package com.epsilon.mahjong.engine;
 
 import com.epsilon.mahjong.action.Meld;
 import com.epsilon.mahjong.rules.RoundOutcome;
+import com.epsilon.mahjong.rules.RuleFlag;
 import com.epsilon.mahjong.rules.Variant;
 import com.epsilon.mahjong.score.RiichiState;
 import com.epsilon.mahjong.score.ScoringYaku;
@@ -139,11 +140,36 @@ final class WinLegality {
    * @return 包の席。無ければ {@code RoundOutcome.NO_SEAT}
    */
   static int pao(SeatView winner, WinScore score, int loser) {
-    int liable =
-        score.has(ScoringYaku.DAISANGEN)
-            ? liable(winner, DRAGONS)
-            : score.has(ScoringYaku.DAISUUSHII) ? liable(winner, WINDS) : RoundOutcome.NO_SEAT;
+    int liable;
+    if (score.has(ScoringYaku.DAISANGEN)) {
+      liable = liable(winner, DRAGONS);
+    } else if (score.has(ScoringYaku.DAISUUSHII)) {
+      liable = liable(winner, WINDS);
+    } else if (score.has(ScoringYaku.SUUKANTSU) && winner.variant().has(RuleFlag.SUUKANTSU_PAO)) {
+      liable = lastKanFeeder(winner);
+    } else {
+      liable = RoundOutcome.NO_SEAT;
+    }
     return liable == loser ? RoundOutcome.NO_SEAT : liable;
+  }
+
+  /** 和了者の最後の槓（4 回目の槓）が大明槓なら、その牌を打った席。暗槓か加槓なら包は無い。 */
+  private static int lastKanFeeder(SeatView winner) {
+    int seat = winner.seat();
+    EventLog events = winner.events();
+    for (int event = events.size() - 1; event >= 0; event--) {
+      EventKind kind = events.kind(event);
+      if (events.seat(event) != seat || kind == EventKind.DISCARD || kind == EventKind.NUKI) {
+        continue;
+      }
+      Meld meld = Meld.of(events.meld(event));
+      if (meld.type().kan()) {
+        return meld.type() == Meld.Type.DAIMINKAN
+            ? meld.source().seat(seat, winner.variant().seats())
+            : RoundOutcome.NO_SEAT;
+      }
+    }
+    return RoundOutcome.NO_SEAT;
   }
 
   /**

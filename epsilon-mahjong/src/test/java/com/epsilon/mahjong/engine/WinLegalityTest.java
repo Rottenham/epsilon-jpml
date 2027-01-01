@@ -118,6 +118,34 @@ public class WinLegalityTest {
         RoundOutcome.NO_SEAT);
   }
 
+  /** 連盟の四槓子の包は、4 回目の槓が大明槓のときに、その牌を打った席に付く。4 回目が暗槓なら包は無い。天鳳には四槓子の包が無い。 */
+  @Test
+  public void suukantsuPaoFallsOnTheFourthKanFeederUnderJpml() {
+    Scene fed = suukantsu(Variant.JPML_4P, true);
+    WinScore score = tsumo(fed);
+    Assert.assertTrue(score.has(ScoringYaku.SUUKANTSU));
+    Assert.assertEquals(WinLegality.pao(fed.full.seat(1), score, RoundOutcome.NO_SEAT), 3);
+    Assert.assertEquals(WinLegality.pao(fed.full.seat(1), score, 3), RoundOutcome.NO_SEAT);
+    Assert.assertEquals(WinLegality.pao(fed.full.seat(1), score, 2), 3);
+
+    Scene closedLast = suukantsu(Variant.JPML_4P, false);
+    Assert.assertEquals(
+        WinLegality.pao(closedLast.full.seat(1), tsumo(closedLast), RoundOutcome.NO_SEAT),
+        RoundOutcome.NO_SEAT);
+
+    Scene tenhou = suukantsu(Variant.TENHOU_4P, true);
+    Assert.assertEquals(
+        WinLegality.pao(tenhou.full.seat(1), tsumo(tenhou), RoundOutcome.NO_SEAT),
+        RoundOutcome.NO_SEAT);
+  }
+
+  /** 席 1 が 4 つ槓をして 4p 単騎をツモる局面。大明槓は席 3 から。fedLast なら大明槓が 4 回目、そうでなければ 3 回目。 */
+  private static Scene suukantsu(Variant variant, boolean fedLast) {
+    Scene scene = Scene.first(variant).ankan(1, "1m").ankan(1, "9p");
+    scene = fedLast ? scene.ankan(1, "5z").daiminkan(1, 3, "7z") : scene.daiminkan(1, 3, "7z").ankan(1, "5z");
+    return scene.hand(1, "4p").draw(1, "4p");
+  }
+
   /** 荒牌での聴牌の判定。手の内に 4 枚持つ牌だけを待つ形は不聴になり、副露で 3 枚使った牌の単騎は聴牌になる。 */
   @Test
   public void exhaustiveTenpaiIgnoresAWaitHeldFourTimesInHand() {

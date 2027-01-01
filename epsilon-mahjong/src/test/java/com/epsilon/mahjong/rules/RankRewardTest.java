@@ -12,7 +12,7 @@ public class RankRewardTest {
   public void unitsKeepTheirNames() {
     Assert.assertEquals(
         Arrays.stream(RewardUnit.values()).map(Enum::name).toList(),
-        List.of("TENHOU_PT", "RANK", "POINTS"));
+        List.of("TENHOU_PT", "RANK", "POINTS", "JPML_PT"));
   }
 
   @Test

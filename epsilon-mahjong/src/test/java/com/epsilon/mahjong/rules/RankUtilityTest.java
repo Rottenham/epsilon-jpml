@@ -29,6 +29,7 @@ public class RankUtilityTest {
   @Test
   public void everyUtilityFallsWithTheRankInEveryVariant() {
     for (RankUtility utility : RankUtility.values()) {
+      if (!utility.rankOnly()) continue;
       for (Variant variant : Variant.values()) {
         for (int rank = 1; rank < variant.seats(); rank++) {
           Assert.assertTrue(
@@ -49,11 +50,13 @@ public class RankUtilityTest {
     assertReward(
         RankUtility.AVERAGE_RANK, Variant.TENHOU_4P, RewardUnit.RANK, 1.5, 1.5, 0.5, -0.5, -1.5);
     assertReward(RankUtility.AVERAGE_RANK, Variant.TENHOU_3P, RewardUnit.RANK, 1, 1, 0, -1);
+    assertReward(RankUtility.JPML, Variant.JPML_4P, RewardUnit.JPML_PT, 30, 8, 4, -4, -8);
   }
 
   @Test
   public void everyRewardIsTheUtilityTimesItsScale() {
     for (RankUtility utility : RankUtility.values()) {
+      if (!utility.rankOnly()) continue;
       for (Variant variant : Variant.values()) {
         RankReward reward = utility.reward(variant);
         reward.requireSeats(variant);

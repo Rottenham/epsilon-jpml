@@ -35,7 +35,11 @@ public class GamePropertyTest {
       }
       Assert.assertTrue(
           late >= GAMES / 10, variant + ": " + late + " games reached the last round");
-      Assert.assertTrue(west >= GAMES / 100, variant + ": " + west + " games went west");
+      if (variant.has(RuleFlag.WEST_EXTENSION)) {
+        Assert.assertTrue(west >= GAMES / 100, variant + ": " + west + " games went west");
+      } else {
+        Assert.assertEquals(west, 0, variant + ": games went west without a west extension");
+      }
     }
   }
 
@@ -73,8 +77,10 @@ public class GamePropertyTest {
       total += next.score(seat);
       settled[seat] = start.score(seat) + delta[seat];
     }
+    boolean toTop = variant.has(RuleFlag.DEPOSITS_TO_TOP);
+    int vanished = next.gameOver() && !toTop ? Variant.DEPOSIT * remaining : 0;
     Assert.assertEquals(moved, Variant.DEPOSIT * (start.kyotaku() - remaining), context);
-    Assert.assertEquals(total, seats * variant.startPoints(), context);
+    Assert.assertEquals(total + vanished, seats * variant.startPoints(), context);
     Assert.assertEquals(next.gameOver(), expectedOver(start, outcome, settled), context);
     if (next.gameOver()) {
       Assert.assertEquals(next.round(), start.round(), context);
@@ -82,7 +88,7 @@ public class GamePropertyTest {
       Assert.assertEquals(next.kyotaku(), 0, context);
       int top = Placement.top(settled);
       for (int seat = 0; seat < seats; seat++) {
-        int award = seat == top ? Variant.DEPOSIT * remaining : 0;
+        int award = seat == top && toTop ? Variant.DEPOSIT * remaining : 0;
         Assert.assertEquals(next.score(seat), settled[seat] + award, context);
       }
       return;
@@ -95,7 +101,7 @@ public class GamePropertyTest {
     Assert.assertTrue(next.round() <= variant.finalRound(), context);
     for (int seat = 0; seat < seats; seat++) {
       Assert.assertEquals(next.score(seat), settled[seat], context);
-      Assert.assertTrue(next.score(seat) >= 0, context);
+      Assert.assertTrue(!variant.has(RuleFlag.BUST) || next.score(seat) >= 0, context);
     }
   }
 
@@ -103,7 +109,7 @@ public class GamePropertyTest {
   private static boolean expectedOver(TableState start, RoundOutcome outcome, int[] settled) {
     Variant variant = start.variant();
     for (int points : settled) {
-      if (points < 0) {
+      if (points < 0 && variant.has(RuleFlag.BUST)) {
         return true;
       }
     }
@@ -114,7 +120,7 @@ public class GamePropertyTest {
     boolean reached = settled[top] >= variant.returnPoints();
     return switch (Progression.dealerOutcome(outcome, start.dealer())) {
       case PASSES -> reached || start.round() == variant.finalRound();
-      case CONTINUES -> reached && top == start.dealer();
+      case CONTINUES -> variant.has(RuleFlag.DEALER_STOP) && reached && top == start.dealer();
       case ABORTIVE -> false;
     };
   }
@@ -149,8 +155,10 @@ public class GamePropertyTest {
     } else if (roll < 9) {
       int nagashiMask = random.nextInt(10) == 0 ? 1 << random.nextInt(seats) : 0;
       outcome.setExhaustive(random.nextInt(1 << seats), nagashiMask, riichiMask);
-    } else {
+    } else if (draws.length > 0) {
       outcome.setAbortive(draws[random.nextInt(draws.length)], riichiMask);
+    } else {
+      outcome.setExhaustive(random.nextInt(1 << seats), 0, riichiMask);
     }
   }
 

@@ -34,10 +34,10 @@ import java.util.Objects;
 
 /**
  * mjai の牌譜を読み書きする（四人打ちと三人打ち）。読める形は 2 つあり、1 行に 1 つずつ JSON のイベントを並べたものと、イベントを
- * JSON の配列にしたもの。ルールは人数で決まり、四人打ちは {@link Variant#TENHOU_4P}、三人打ちは {@link Variant#TENHOU_3P} になる。
- * 人数は start_game の names の数で数える。start_game に names が無ければ（RiichiEnv の書き方）、最初の start_kyoku の scores の数で
- * 数え、打ち手の名前は全て空の文字列にする。names があるときは、scores の数が names と同じでなければならない。null の名前は空の
- * 文字列にする。none のイベントは読み飛ばす。
+ * JSON の配列にしたもの。ルールは start_game の variant（ルールの名前）で決まり、無ければ人数から決める（四人打ちは
+ * {@link Variant#TENHOU_4P}、三人打ちは {@link Variant#TENHOU_3P}）。人数は start_game の names の数で数える。start_game に
+ * names が無ければ（RiichiEnv の書き方）、最初の start_kyoku の scores の数で数え、打ち手の名前は全て空の文字列にする。names
+ * があるときは、scores の数が names と同じでなければならない。null の名前は空の文字列にする。none のイベントは読み飛ばす。
  *
  * <p>三人打ちの牌譜では、席ごとの値（names・scores・tehais・deltas・tenpais）が 3 つずつで、局は 1〜3。北抜きは RiichiEnv と同じ
  * {@code {"type":"kita","actor":席,"pai":"N"}} で、type は kita だけを読む。pai は省いてよく（省けば北）、書くなら北でなければ
@@ -58,9 +58,10 @@ import java.util.Objects;
  * 流局で、局の前後の点の差を書く記録がある）。包の席は hora の pao から読み、pao が無ければ包は無い。ryukyoku の終わり方は reason で
  * 決める（天鳳の名前などの別名も読む）。荒牌なら tenpais で聴牌の席を決め、荒牌の精算が deltas と一致する席の組を流し満貫の席にする。
  * reason が無いか、荒牌なのに tenpais が無い ryukyoku は、終わり方を持たない流局にする。end_game に scores が無ければ、最後の局の
- * 始まりの点に点の移動を足し、場に残った供託をトップに渡して終局の点を求める。
+ * 始まりの点に点の移動を足し、場に残った供託を（ルールがトップに渡すなら）トップに渡して終局の点を求める。
  *
- * <p>書くときも同じ形で書き、記録に無い内訳は書かない。大明槓・加槓の後めくりの dora は、mjai の並びのとおり打牌の前に書く。
+ * <p>書くときも同じ形で書き、記録に無い内訳は書かない。人数だけでは決まらないルール（連盟の四人打ち）は、start_game に variant
+ * を書く（Tenhou のルールでは書かない）。大明槓・加槓の後めくりの dora は、mjai の並びのとおり打牌の前に書く。
  * 三人打ちの和了では、ドラの翻のうち、和了者がその局で抜いた北の数を nukidora に分けて書く。
  */
 public final class MjaiCodec {
@@ -82,6 +83,9 @@ public final class MjaiCodec {
 
   /** 和了の内訳のキー。hora は全てを持つか、どれも持たない。 */
   private static final List<String> BREAKDOWN = List.of("yakus", "fan", "fu", "hora_points");
+
+  /** start_game に書く、人数だけでは決まらないルールの名前。無い牌譜は人数から決める（Tenhou）。 */
+  private static final String VARIANT = "variant";
 
   /**
    * イベントの type。文字列は定数の名前の小文字で、読むときは別名も受け付ける。定数ごとに、局の中でだけ起きるイベントかを持つ。
@@ -305,6 +309,24 @@ public final class MjaiCodec {
     return value == null || value.isJsonNull() ? null : value;
   }
 
+  /** その人数の既定のルール（Tenhou）。 */
+  private static Variant defaultVariant(int seats) {
+    return Arrays.stream(Variant.values())
+        .filter(each -> each.seats() == seats)
+        .findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("No rule has " + seats + " players"));
+  }
+
+  /** start_game の variant の名前からルールを決める。 */
+  private static Variant namedVariant(String id, String name) {
+    for (Variant variant : Variant.values()) {
+      if (variant.name().equals(name)) {
+        return variant;
+      }
+    }
+    throw new IllegalArgumentException(id + " has no rule " + name);
+  }
+
   private static int integer(JsonObject event, String key) {
     return field(event, key).getAsInt();
   }
@@ -346,7 +368,7 @@ public final class MjaiCodec {
     /** start_game を読んだか。 */
     private boolean started;
 
-    /** ルール。names の無い start_game の後は、最初の start_kyoku まで null。 */
+    /** ルール。variant も names も無い start_game の後は、最初の start_kyoku まで null。 */
     private Variant variant;
 
     private TileSet set;
@@ -450,9 +472,16 @@ public final class MjaiCodec {
       return new RecordedGame(variant, rounds, finalScores, meta);
     }
 
-    /** names があれば、その数でルールを決め、名前を席の順に覚える（null の名前は空の文字列）。無ければルールは最初の局で決める。 */
+    /**
+     * start_game を読む。variant があればそのルールに決める（無ければ人数から決める）。names があれば、その数でルールを決め、
+     * 名前を席の順に覚える（null の名前は空の文字列）。
+     */
     private void startGame(JsonObject event) {
       started = true;
+      JsonElement written = optional(event, VARIANT);
+      if (written != null) {
+        players(namedVariant(id, written.getAsString()));
+      }
       JsonElement given = optional(event, "names");
       if (given == null) {
         return;
@@ -460,16 +489,22 @@ public final class MjaiCodec {
       for (JsonElement name : given.getAsJsonArray()) {
         names.add(name.isJsonNull() ? "" : name.getAsString());
       }
-      players(names.size());
+      if (variant == null) {
+        players(names.size());
+      } else if (names.size() != seats) {
+        throw new IllegalArgumentException(
+            id + " names " + names.size() + " players in " + variant);
+      }
     }
 
     /** その人数で打つルールに決める。 */
     private void players(int players) {
-      variant =
-          Arrays.stream(Variant.values())
-              .filter(each -> each.seats() == players)
-              .findFirst()
-              .orElseThrow(() -> new IllegalArgumentException(id + " has " + players + " players"));
+      players(defaultVariant(players));
+    }
+
+    /** そのルールに決める。 */
+    private void players(Variant chosen) {
+      variant = chosen;
       set = variant.tiles();
       seats = variant.seats();
       copies = new TileCopies(variant);
@@ -480,6 +515,8 @@ public final class MjaiCodec {
     private void startRound(JsonObject event) {
       if (variant == null) {
         players(field(event, "scores").getAsJsonArray().size());
+      }
+      if (names.isEmpty()) {
         names.addAll(Collections.nCopies(seats, ""));
       }
       int wind = face(event, "bakaze").kind() - Tiles.TON;
@@ -798,7 +835,7 @@ public final class MjaiCodec {
       start = null;
     }
 
-    /** scores の無い end_game のときの終局の点。最後の局の始まりの点に点の移動を足し、場に残った供託をトップに渡して求める。 */
+    /** scores の無い end_game のときの終局の点。最後の局の始まりの点に点の移動を足し、場に残った供託を（ルールがトップに渡すなら）トップに渡して求める。 */
     private int[] settledScores() {
       if (rounds.isEmpty()) {
         throw new IllegalArgumentException(id + " ends the game before its first round");
@@ -811,7 +848,9 @@ public final class MjaiCodec {
       }
       int deposits =
           last.result().win() ? 0 : last.start().kyotaku() + Integer.bitCount(last.riichiMask());
-      Placement.awardDeposits(scores, deposits);
+      if (variant.has(RuleFlag.DEPOSITS_TO_TOP)) {
+        Placement.awardDeposits(scores, deposits);
+      }
       return scores;
     }
 
@@ -882,6 +921,9 @@ public final class MjaiCodec {
         names.add(name);
       }
       JsonObject start = event(Type.START_GAME);
+      if (variant != defaultVariant(seats)) {
+        start.addProperty(VARIANT, variant.name());
+      }
       start.add("names", names);
       line(start);
       for (RecordedRound round : game.rounds()) {

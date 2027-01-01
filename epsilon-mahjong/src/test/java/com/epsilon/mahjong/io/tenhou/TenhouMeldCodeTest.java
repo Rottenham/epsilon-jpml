@@ -56,7 +56,7 @@ public class TenhouMeldCodeTest {
     Pattern tag = Pattern.compile("<N who=\"(\\d)\" m=\"(\\d+)\"");
     int melds = 0;
     int nukis = 0;
-    for (Variant variant : Variant.values()) {
+    for (Variant variant : java.util.EnumSet.of(Variant.TENHOU_4P, Variant.TENHOU_3P)) {
       for (int seed = 0; seed < 20; seed++) {
         String id = variant + " self-" + seed;
         Matcher matcher = tag.matcher(TenhouXml.write(RecordedGames.play(variant, seed, id)));
