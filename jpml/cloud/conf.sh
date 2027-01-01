@@ -1,0 +1,10 @@
+# 一段训练的设置，rent.sh 和 drive.sh 共用。
+RUN=v41
+WORK=$HOME/Projects/MahjongAI/references/epsilon-release/v41
+KIT=$WORK/kit
+RESULTS=$WORK/results
+OFFER='machine_id=36608 num_gpus=4 gpu_name=RTX_5080'
+MAX_DPH=1.25
+DISK=200
+STATE_MINUTES=20
+WRAP_MINUTES=35

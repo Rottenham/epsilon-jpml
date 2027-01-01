@@ -7,6 +7,7 @@ import com.epsilon.agent.policy.Series;
 import com.epsilon.agent.runtime.NetworkRuntime;
 import com.epsilon.mahjong.rules.RankReward;
 import com.epsilon.mahjong.rules.Variant;
+import com.epsilon.prism.inference.PeerPolicy;
 import com.epsilon.prism.inference.PolicyCheckpoint;
 import com.epsilon.prism.inference.PrismPolicy;
 import com.epsilon.prism.model.ModelHeader;
@@ -26,7 +27,9 @@ public final class PrismFamily implements ModelFamily {
   public Policy open(
       Path checkpoint, Variant variant, PolicyOptions options, NetworkRuntime runtime)
       throws IOException {
-    return PrismPolicy.open(checkpoint, variant, options, runtime);
+    return PeerPolicy.serves(checkpoint)
+        ? PeerPolicy.open(checkpoint, variant, options)
+        : PrismPolicy.open(checkpoint, variant, options, runtime);
   }
 
   @Override
