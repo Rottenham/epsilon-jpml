@@ -14,7 +14,7 @@ if [ ! -s u4_v569/peer.args ]; then
 fi
 while sleep 30; do
   echo "$(date +%H:%M:%S) $(cut -d' ' -f1 /proc/loadavg) $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits | tr -d ' ' | paste -sd' ') disk=$(df -m --output=used /root | tail -1 | tr -d ' ')"
-done >> util.out 2>&1 &
+done >> /root/util.out 2>&1 &  # 不放进 work：guard 靠 work 里多久没有新文件来发现卡死
 sampler=$!
 say train
 bash jpml/train.sh runs/v41 > train.out 2>&1 || say "TRAIN STOPPED EARLY: $(tail -1 train.out)"
