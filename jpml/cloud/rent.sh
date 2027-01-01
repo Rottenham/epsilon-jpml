@@ -20,7 +20,7 @@ mkdir -p "$RESULTS"
 cat > "$RESULTS/onstart.sh" <<EOF
 echo $(( deadline + 600 )) > /root/expires
 echo $(( deadline + 600 )) > /root/deadline
-echo 1200 > /root/stale
+echo 1800 > /root/stale
 [ -s /root/.guard_key ] || (umask 077; echo "\$CONTAINER_API_KEY" > /root/.guard_key)
 [ -s /root/.guard_id ] || echo "\$CONTAINER_ID" > /root/.guard_id
 echo $(sed '/^#/d' "$here/guard.sh" | tr -d '\r' | gzip -9 | base64 -w0) | base64 -d | gunzip > /root/guard.sh

@@ -12,7 +12,7 @@ cp "$projects/references/epsilon-release/cloud-u4/bundle/prism4p-jpml.jar" "$KIT
 cp "$projects/references/epsilon-release/cloud-u4/native-linux.tgz" "$KIT/"
 cp -r "$projects/references/epsilon-release/cloud-u4/bundle/s273-jpml" "$KIT/s273"
 cp -r "$projects/open-source/epsilon-jpml/weights/u4_v569" "$KIT/u4_v569"
-for file in prism.jar u4.jar native-linux.tgz jpml/cloud/box.sh jpml/peer/PeerServer.java s273/m0 u4_v569/m0; do
+for file in prism.jar u4.jar native-linux.tgz jpml/cloud/box.sh jpml/peer/PeerServer.java s273/policy.json u4_v569/policy.json; do
   [ -s "$KIT/$file" ] || { echo "missing $file"; exit 1; }
 done
 du -sh "$KIT"

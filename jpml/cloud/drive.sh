@@ -75,9 +75,9 @@ if ! run '[ -s /root/work/finetune.out ]'; then
   fi
   rm -f "$RESULTS/finetune.out"
   say "uploaded in $(( $(date +%s) - started ))s"
-  run '(cd /root/work && nohup setsid bash jpml/cloud/box.sh > box.out 2>&1 < /dev/null &)'
+  run 'cd /root/work; nohup setsid bash jpml/cloud/box.sh > box.out 2>&1 < /dev/null &'
 fi
-up=1 misses=0 state_time=$(date +%s) seen=$(wc -l < "$RESULTS/finetune.out" 2> /dev/null || echo 0)
+up=1 misses=0 state_time=$(date +%s) seen=$(cat "$RESULTS/finetune.out" 2> /dev/null | wc -l)
 while sleep 60; do
   now=$(date +%s)
   if mirror; then misses=0; else misses=$((misses + 1)); connect; fi
@@ -87,7 +87,7 @@ while sleep 60; do
     say "box: $line"
     [[ $line == *FAILED* || $line == *EARLY* ]] && alert "$line"
   done < <(tail -n +$((seen + 1)) "$RESULTS/finetune.out" 2> /dev/null)
-  seen=$(wc -l < "$RESULTS/finetune.out" 2> /dev/null || echo 0)
+  seen=$(cat "$RESULTS/finetune.out" 2> /dev/null | wc -l)
   grep -q ALL_DONE "$RESULTS/finetune.out" 2> /dev/null && { reason="finished"; exit 0; }
   (( now - state_time >= STATE_MINUTES * 60 )) && mirror_state
   if [ -z "$wrapping" ] && (( now >= deadline - WRAP_MINUTES * 60 )); then
