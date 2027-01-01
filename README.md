@@ -1,3 +1,8 @@
+> [!NOTE]
+> 这是 [KoutaChan/Epsilon](https://github.com/KoutaChan/Epsilon) 的修改版，2027 年 1 月在 Epsilon-Prism 4P v4.0 上加入了日本职业麻将联盟（JPML）公式规。改动和训练脚本见 [`jpml/README.md`](jpml/README.md)。本分支的模型还在训练，权重未发布；已发布的 u2、u4 权重在 `main` 分支。
+>
+> *A modified version of Epsilon: support for the JPML official rules on top of Epsilon-Prism 4P v4.0 (January 2027). See [`jpml/README.md`](jpml/README.md) for the changes and the training scripts. The model of this branch is still training and its weights are not released; the u2 and u4 weights are in the `main` branch.*
+
 <div align="center">
 
 # Epsilon
